@@ -563,9 +563,13 @@
         // Pemicu: Alfa >= 3x ATAU Poin Karakter < 75. Riwayat intervensi = counseling berstatus SELESAI.
         // Setelah ada tindak lanjut, alert hanya menyala KEMBALI (eskalasi) bila ada pelanggaran/alfa BARU
         // sesudah tindak lanjut terakhir dan siswa masih berada di atas batas.
+        // Tindak lanjut = catatan yang ditandai wali sebagai penanganan alert/tahap (status TINDAK_LANJUT)
+        // atau dibuat dari tombol Tindak Lanjut. Konseling rutin (status SELESAI) TIDAK menutup alert.
+        function isFollowUp(c) { return c.status === 'TINDAK_LANJUT' || c.category === 'Tindak Lanjut Early Warning'; }
+        function counselStatusLabel(st) { return st === 'TINDAK_LANJUT' ? 'Tindak lanjut' : st === 'SELESAI' ? 'Selesai' : st; }
         function computeAlert(st) {
             const alfaRows = alfaRowsOf(st);
-            const viols = mockState.violations.filter(v => v.nis === st.nis && v.status !== 'BATAL');
+            const viols = mockState.violations.filter(v => v.nis === st.nis && (v.status || 'TERBUKTI') === 'TERBUKTI');
             const dsc = computeDiscipline(st);
             const pts = dsc.karakter;
             const reasons = [];
@@ -573,7 +577,7 @@
             if (dsc.stage >= 1) reasons.push(`${STAGES[dsc.stage][0]} (${dsc.total} poin)`);
             if (dsc.alfaPct >= 50 && alfaRows.length < dsc.limit) reasons.push(`Alfa ${dsc.alfaPct}% dari batas`);
             if (!reasons.length) return null;
-            const ivs = mockState.counseling.filter(c => c.nis === st.nis && c.status === 'SELESAI' && c.createdAt)
+            const ivs = mockState.counseling.filter(c => c.nis === st.nis && isFollowUp(c) && c.createdAt)
                 .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
             const last = ivs[0] || null;
             let newViol = 0, newAlfa = 0;
@@ -660,7 +664,7 @@
             const st = mockState.students.find(x => x.id === id);
             if (!st) return;
             const a = computeAlert(st);
-            const prev = mockState.counseling.filter(c => c.nis === st.nis && c.status === 'SELESAI').length;
+            const prev = mockState.counseling.filter(c => c.nis === st.nis && isFollowUp(c)).length;
             const modal = document.getElementById('modalContainer');
             const box = document.getElementById('modalContentBox');
             box.innerHTML = `
@@ -717,7 +721,7 @@
             const uraian = g('ivDesc').trim();
             if (!uraian) { showToast('Peringatan', 'Uraian masalah wajib diisi.'); return; }
             const row = { student_id: id, category: 'Tindak Lanjut Early Warning', description: `[${g('ivType')}] ${g('ivCause') ? 'Penyebab: ' + g('ivCause') + '. ' : ''}${uraian}`,
-                action: g('ivAction').trim() || 'Pembinaan wali kelas', result: g('ivResult').trim() || 'Siswa kooperatif', status: 'SELESAI' };
+                action: g('ivAction').trim() || 'Pembinaan wali kelas', result: g('ivResult').trim() || 'Siswa kooperatif', status: 'TINDAK_LANJUT' };
             const cond = g('ivCond');
             run(async () => {
                 const { error } = await sb.from('counseling').insert(row); if (error) throw error;
@@ -748,7 +752,7 @@
         function teladanBadgeHtml(user) {
             const sm = user.attendanceSummary || {};
             const total = (sm.hadir || 0) + (sm.terlambat || 0) + (sm.sakit || 0) + (sm.izin || 0) + (sm.alfa || 0);
-            const viols = mockState.violations.filter(v => v.nis === user.nis && v.status !== 'BATAL').length;
+            const viols = mockState.violations.filter(v => v.nis === user.nis && (v.status || 'TERBUKTI') === 'TERBUKTI').length;
             if (!(total > 0 && (sm.alfa || 0) === 0 && getStudentPoints(user) === 100 && viols === 0)) return '';
             return `
                 <div class="rounded-3xl p-5 md:p-6 bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-amber-950 shadow-lg flex items-center gap-4 border border-amber-300">
@@ -996,7 +1000,7 @@
             const out = [];
             mockState.violations.forEach(v => { if (v.status !== 'BATAL' && (v.rawDate || '') >= from) out.push({ key: normKey(v.violation), label: v.violation, nis: v.nis, date: v.rawDate, source: 'Pelanggaran', detail: `${v.points} poin • ${v.action}` }); });
             // catatan "Tindak Lanjut Early Warning" adalah penanganan, bukan masalah baru, jadi tidak dihitung ganda
-            mockState.counseling.forEach(c => { if (c.category !== 'Tindak Lanjut Early Warning' && (c.rawDate || '') >= from) out.push({ key: normKey(c.category), label: c.category, nis: c.nis, date: c.rawDate, source: 'Pembinaan', detail: `${c.status} • ${c.action}` }); });
+            mockState.counseling.forEach(c => { if (c.category !== 'Tindak Lanjut Early Warning' && (c.rawDate || '') >= from) out.push({ key: normKey(c.category), label: c.category, nis: c.nis, date: c.rawDate, source: 'Pembinaan', detail: `${counselStatusLabel(c.status)} • ${c.action}` }); });
             return out;
         }
         function problemGroups() {
@@ -1214,7 +1218,7 @@
             out.rekap = [['NISN', 'Nama', 'Hadir', 'Terlambat', 'Sakit', 'Izin', 'Alfa', 'Total Hari Tercatat', '% Kehadiran']].concat(act.map(st => { const m = st.attendanceSummary || {}, tot = (m.hadir || 0) + (m.terlambat || 0) + (m.sakit || 0) + (m.izin || 0) + (m.alfa || 0); return [st.nis, unesc(st.name), m.hadir || 0, m.terlambat || 0, m.sakit || 0, m.izin || 0, m.alfa || 0, tot, tot ? round1(((m.hadir || 0) + (m.terlambat || 0)) * 100 / tot) : '']; }));
             out.poin = [['NISN', 'Nama', 'Terlambat', 'Alfa', 'Poin Pelanggaran Mentah', 'Pemutihan', 'Total Poin', 'Tahap', 'Skor Karakter', 'Batas Alfa (hari)', '% Batas Alfa']].concat(act.map(st => { const d = computeDiscipline(st); return [st.nis, unesc(st.name), d.late, d.alfa, d.rawTotal, d.remission, d.total, STAGES[d.stage][0], d.karakter, d.limit, d.alfaPct]; }));
             out.pelanggaran = [['Tanggal', 'NISN', 'Nama', 'Pelanggaran', 'Kategori', 'Jumlah', 'Poin', 'Status', 'Pelapor', 'Tindakan', 'Alasan Batal']].concat(raw.violations.filter(v => inYear(v.vio_date)).map(v => [v.vio_date, ni(v.student_id), nm(v.student_id), v.violation, v.category, v.qty || 1, v.pts != null ? v.pts : Math.abs(v.points || 0), v.status || 'TERBUKTI', v.reporter || '', v.action, v.cancel_reason || '']));
-            out.bk = [['Tanggal', 'NISN', 'Nama', 'Kategori', 'Uraian', 'Tindakan', 'Hasil', 'Status']].concat(raw.counseling.filter(c => inYear(c.c_date)).map(c => [c.c_date, ni(c.student_id), nm(c.student_id), c.category, c.description, c.action, c.result, c.status]));
+            out.bk = [['Tanggal', 'NISN', 'Nama', 'Kategori', 'Uraian', 'Tindakan', 'Hasil', 'Status']].concat(raw.counseling.filter(c => inYear(c.c_date)).map(c => [c.c_date, ni(c.student_id), nm(c.student_id), c.category, c.description, c.action, c.result, counselStatusLabel(c.status)]));
             out.visit = [['Tanggal', 'NISN', 'Nama', 'Petugas', 'Tujuan', 'Hasil', 'Status']].concat(raw.home_visits.filter(h => inYear(h.visit_date)).map(h => [h.visit_date, ni(h.student_id), nm(h.student_id), h.officer, h.reason, h.result, h.status]));
             out.izin = [['Tanggal Izin', 'NISN', 'Nama', 'Jenis', 'Alasan', 'Status', 'Diajukan']].concat(raw.permissions.filter(p => inYear(p.perm_date)).map(p => [p.perm_date, ni(p.student_id), nm(p.student_id), p.category, p.reason, p.status === 'APPROVED' ? 'Disetujui' : p.status === 'REJECTED' ? 'Ditolak' : 'Menunggu', day(p.created_at)]));
             const aLbl = {}; ACTIONS.forEach(a => { aLbl[a[0]] = a[2]; });
@@ -1533,7 +1537,7 @@
             const c = countStatus(recs), total = recs.length, present = c.HADIR + c.TERLAMBAT;
             const vios = mockState.violations.filter(v => (v.status || 'TERBUKTI') === 'TERBUKTI' && v.rawDate >= from && v.rawDate <= to);
             const pts = vios.reduce((n, v) => n + (v.pts || 0), 0) + c.TERLAMBAT * ruleW('TERLAMBAT', 1) + c.ALFA * ruleW('ALFA', 2);
-            const ivs = mockState.counseling.filter(x => x.status === 'SELESAI' && (x.rawDate || '') >= from && (x.rawDate || '') <= to).length;
+            const ivs = mockState.counseling.filter(x => (x.rawDate || '') >= from && (x.rawDate || '') <= to).length;
             return { recs, c, total, attPct: total ? round1(present * 100 / total) : null, latePct: present ? round1(c.TERLAMBAT * 100 / present) : null, vios, pts, ivs, alfa: c.ALFA };
         }
         function classIndex(m) {
@@ -1596,7 +1600,7 @@
             else if (k === 'late') openAttendanceDetail('Terlambat • ' + r.label, m.recs.filter(x => x.status === 'TERLAMBAT'));
             else if (k === 'stage') openStageAtLeast(2);
             else if (k === 'severe') openListModal('Kasus Berat • ' + r.label, null, m.vios.filter(v => v.category === 'Berat').map(v => violationRowHtml(v)).join(''));
-            else if (k === 'ivs') openListModal('Pembinaan Dicatat • ' + r.label, null, mockState.counseling.filter(x => x.status === 'SELESAI' && (x.rawDate || '') >= r.from && (x.rawDate || '') <= r.to).map(x => { const st = studentByNis(x.nis); return `<button ${st ? `onclick="openStudentFromModal(${st.id})"` : ''} class="w-full text-left py-2.5"><span class="block font-bold text-santara-navy">${st ? st.name : x.nis}</span><span class="block text-[10px] text-gray-400">${fmtDate(x.rawDate)} • ${x.category}</span></button>`; }).join(''));
+            else if (k === 'ivs') openListModal('Pembinaan Dicatat • ' + r.label, null, mockState.counseling.filter(x => (x.rawDate || '') >= r.from && (x.rawDate || '') <= r.to).map(x => { const st = studentByNis(x.nis); return `<button ${st ? `onclick="openStudentFromModal(${st.id})"` : ''} class="w-full text-left py-2.5"><span class="block font-bold text-santara-navy">${st ? st.name : x.nis}</span><span class="block text-[10px] text-gray-400">${fmtDate(x.rawDate)} • ${x.category}</span></button>`; }).join(''));
             else if (k === 'pending') {
                 const pf = pendingFollowups();
                 openListModal('Tindak Lanjut Tertunda', `${pf.alerts.length} alert aktif • ${pf.acts.length} siswa dengan tindakan wajib`,
@@ -1676,7 +1680,7 @@
         function interventionStats(r) {
             const t = Date.now(), DAY = 86400000, w = { late: ruleW('TERLAMBAT', 1), alfa: ruleW('ALFA', 2) }, out = { delays: [], before: 0, after: 0, n: 0, dec: 0, recN: 0, rec: 0 };
             activeStudents().forEach(st => {
-                const ivs = mockState.counseling.filter(c => c.nis === st.nis && c.status === 'SELESAI' && c.createdAt).map(c => Date.parse(c.createdAt)).sort((a, b) => a - b);
+                const ivs = mockState.counseling.filter(c => c.nis === st.nis && isFollowUp(c) && c.createdAt).map(c => Date.parse(c.createdAt)).sort((a, b) => a - b);
                 if (!ivs.length) return;
                 const ev = [];
                 mockState.violations.filter(v => v.nis === st.nis && (v.status || 'TERBUKTI') === 'TERBUKTI' && v.createdAt).forEach(v => ev.push({ t: Date.parse(v.createdAt), p: v.pts || 0, bad: true }));
@@ -4797,7 +4801,7 @@ _Wali Kelas ${unesc(sc.teacherName)}_`;
                                                     <p class="text-[10px] text-teal-700 mt-0.5">Tindakan: ${c.action}</p>
                                                 </td>
                                                 <td class="p-3.5">
-                                                    <span class="px-2.5 py-1 rounded-lg text-[10px] font-bold ${c.status === 'SELESAI' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}">${c.status}</span>
+                                                    <span class="px-2.5 py-1 rounded-lg text-[10px] font-bold ${c.status === 'SELESAI' ? 'bg-green-100 text-green-800' : c.status === 'TINDAK_LANJUT' ? 'bg-blue-100 text-blue-800' : 'bg-yellow-100 text-yellow-800'}">${counselStatusLabel(c.status)}</span>
                                                     <p class="text-[10px] text-gray-500 mt-0.5">${c.result}</p>
                                                 </td>
                                                 <td class="p-3.5 text-right space-x-1 whitespace-nowrap">
@@ -4822,10 +4826,10 @@ _Wali Kelas ${unesc(sc.teacherName)}_`;
                     <h3 class="font-bold text-sm">Tambah Catatan Pembinaan & Konseling BK</h3>
                     <button onclick="closeModal()" class="text-white hover:text-gray-300"><i class="fa-solid fa-xmark text-lg"></i></button>
                 </div>
-                <div class="p-6 space-y-4 text-xs">
+                <div class="p-6 space-y-4 text-xs flex-1 min-h-0 overflow-y-auto">
                     <div>
                         <label class="block font-bold mb-1 uppercase">PILIH SISWA</label>
-                        <select id="counselingStudentSelect" class="w-full p-3.5 border rounded-xl font-semibold bg-gray-50">
+                        <select id="counselingStudentSelect" onchange="updCounselAlertHint()" class="w-full p-3.5 border rounded-xl font-semibold bg-gray-50">
                             ${mockState.students.map(s => `<option value="${s.nis}">${s.name} (NIS: ${s.nis})</option>`).join('')}
                         </select>
                     </div>
@@ -4845,13 +4849,24 @@ _Wali Kelas ${unesc(sc.teacherName)}_`;
                         <label class="block font-bold mb-1 uppercase">HASIL / KOMITMEN</label>
                         <input type="text" id="counselingResult" class="w-full p-3.5 border rounded-xl" placeholder="Misal: Siswa berkomitmen datang tepat waktu...">
                     </div>
+                    <div id="counselAlertHint" class="hidden p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 font-semibold"></div>
+                    <label class="flex items-start gap-2.5 p-3 bg-blue-50 border border-blue-200 rounded-xl cursor-pointer">
+                        <input type="checkbox" id="counselingFollowup" class="mt-0.5">
+                        <span class="text-blue-900 leading-relaxed"><b>Jadikan tindak lanjut alert/tahap</b><br>Centang bila catatan ini adalah penanganan atas alert Early Warning atau tahap kedisiplinan siswa. Catatan yang dicentang menutup alert aktif siswa tersebut. Biarkan kosong untuk konseling rutin.</span>
+                    </label>
                     <button onclick="submitCounseling()" class="w-full py-3.5 bg-santara-teal text-white font-bold rounded-xl shadow-md">Simpan Catatan Konseling</button>
                 </div>
             `;
             modal.classList.add('flex');
             modal.classList.remove('hidden');
+            updCounselAlertHint();
         }
 
+        function updCounselAlertHint() {
+            const hint = document.getElementById('counselAlertHint'), sel = document.getElementById('counselingStudentSelect'); if (!hint || !sel) return;
+            const st = mockState.students.find(x => x.nis === sel.value), a = st ? computeAlert(st) : null;
+            if (a) { hint.innerHTML = 'Siswa ini memiliki <b>alert aktif</b>: ' + a.reasons.join(' • ') + '. Centang kotak di bawah bila catatan ini adalah penanganannya.'; hint.classList.remove('hidden'); } else hint.classList.add('hidden');
+        }
         function submitCounseling() {
             const nis = document.getElementById('counselingStudentSelect').value;
             const student = mockState.students.find(x => x.nis === nis);
@@ -4860,8 +4875,9 @@ _Wali Kelas ${unesc(sc.teacherName)}_`;
             const action = document.getElementById('counselingAction').value.trim();
             const result = document.getElementById('counselingResult').value.trim();
             if(!category || !description || !student) { showToast('Peringatan', 'Kategori dan uraian permasalahan wajib diisi.'); return; }
-            run(async () => { const { error } = await sb.from('counseling').insert({ student_id: student.id, category, description, action: action || 'Pembinaan wali kelas', result: result || 'Siswa kooperatif' }); if (error) throw error; closeModal(); },
-                ['Berhasil', 'Catatan pembinaan & konseling berhasil disimpan.'], 'counseling');
+            const fu = !!(document.getElementById('counselingFollowup') || {}).checked;
+            run(async () => { const { error } = await sb.from('counseling').insert({ student_id: student.id, category, description, action: action || 'Pembinaan wali kelas', result: result || 'Siswa kooperatif', status: fu ? 'TINDAK_LANJUT' : 'SELESAI' }); if (error) throw error; closeModal(); },
+                ['Berhasil', fu ? 'Catatan disimpan sebagai tindak lanjut. Alert siswa ini ditutup.' : 'Catatan pembinaan & konseling berhasil disimpan.'], 'counseling');
         }
 
         function deleteCounseling(id) {
