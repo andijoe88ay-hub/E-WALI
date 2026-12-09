@@ -3931,6 +3931,8 @@ async function sendAlfaLateRecap() {
                                 <h3 class="text-xl font-black mt-2">PEMINDAI QR ABSENSI</h3>
                             </div>
                             <div class="flex items-center space-x-2">
+                                <button id="soundToggle" onclick="toggleSound()" type="button"></button>
+                                <button id="vibrateToggle" onclick="toggleVibrate()" type="button" class="hidden"></button>
                                 <button onclick="stopCameraAndBack()" class="px-3 py-1.5 bg-red-600/80 hover:bg-red-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1">
                                     <i class="fa-solid fa-power-off"></i><span>Tutup Kamera</span>
                                 </button>
@@ -3948,6 +3950,7 @@ async function sendAlfaLateRecap() {
                     </div>
                 </div>
             `;
+            updSoundBtn(); updVibrateBtn(); audioCtx();   // siapkan audio saat halaman dibuka (dalam ketukan pengguna agar diizinkan peramban)
             setTimeout(() => {
                 try {
                     activeHtml5QrCode = new Html5Qrcode("reader");
@@ -3983,6 +3986,60 @@ async function sendAlfaLateRecap() {
             }
         }
 
+        // Umpan balik scan: bunyi "bip" ala pemindai kasir (dibuat langsung dengan Web Audio, tanpa berkas audio) dan getar.
+        // Suara dan getar masing-masing dapat dimatikan; pilihan tersimpan di perangkat.
+        let _audioCtx = null;
+        function soundOn() { try { return localStorage.getItem('santara_sound') !== 'off'; } catch (e) { return true; } }
+        function vibrateOn() { try { return localStorage.getItem('santara_vibrate') !== 'off'; } catch (e) { return true; } }
+        function canVibrate() { return typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function'; }
+        function audioCtx() {
+            const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+            try { if (!_audioCtx) _audioCtx = new AC(); if (_audioCtx.state === 'suspended') _audioCtx.resume(); } catch (e) { return null; }
+            return _audioCtx;
+        }
+        // Menjadwalkan bip pada konteks audio mana pun (nyata atau offline).
+        // hadir = satu bip tinggi pendek (seperti kasir); terlambat = dua bip lebih rendah.
+        function scheduleBeep(ctx, kind, t0) {
+            const beeps = kind === 'terlambat' ? [[1500, 0, 0.09], [1500, 0.14, 0.09]] : [[2400, 0, 0.13]];
+            const master = ctx.createGain(), lp = ctx.createBiquadFilter();
+            lp.type = 'lowpass'; lp.frequency.value = 5200; master.gain.value = 0.95; lp.connect(master); master.connect(ctx.destination);
+            beeps.forEach(([f, d, len]) => {
+                const o = ctx.createOscillator(), g = ctx.createGain(), st = t0 + d;
+                o.type = 'square'; o.frequency.setValueAtTime(f, st);
+                g.gain.setValueAtTime(0.0001, st); g.gain.linearRampToValueAtTime(0.3, st + 0.004); g.gain.setValueAtTime(0.3, st + len - 0.012); g.gain.linearRampToValueAtTime(0.0001, st + len);
+                o.connect(g); g.connect(lp); o.start(st); o.stop(st + len + 0.02);
+            });
+        }
+        function playSound(kind) {
+            if (kind !== 'test' && !soundOn()) return;
+            const c = audioCtx(); if (!c) return;
+            try { scheduleBeep(c, kind === 'terlambat' ? 'terlambat' : 'hadir', c.currentTime + 0.02); } catch (e) { /* suara tidak boleh mengganggu absensi */ }
+        }
+        function doVibrate(kind) {
+            if (kind !== 'test' && !vibrateOn()) return; if (!canVibrate()) return;
+            try { navigator.vibrate(kind === 'terlambat' ? [90, 70, 90] : [140]); } catch (e) { /* abaikan */ }
+        }
+        function giveScanFeedback(kind) { playSound(kind); doVibrate(kind); }
+        function updSoundBtn() {
+            const b = document.getElementById('soundToggle'); if (!b) return; const on = soundOn();
+            b.innerHTML = `<i class="fa-solid ${on ? 'fa-volume-high' : 'fa-volume-xmark'}"></i>`; b.title = on ? 'Suara aktif (ketuk untuk mematikan)' : 'Suara mati (ketuk untuk menyalakan)'; b.setAttribute('aria-label', b.title);
+            b.className = 'w-9 h-9 rounded-xl text-sm font-bold transition flex items-center justify-center ' + (on ? 'bg-teal-500/30 text-teal-200 hover:bg-teal-500/50' : 'bg-white/10 text-white/50 hover:bg-white/20');
+        }
+        function updVibrateBtn() {
+            const b = document.getElementById('vibrateToggle'); if (!b) return;
+            if (!canVibrate()) { b.className = 'hidden'; return; }   // mis. iPhone tidak mendukung getar di peramban
+            const on = vibrateOn();
+            b.innerHTML = `<i class="fa-solid fa-mobile-screen-button"></i>${on ? '' : '<span class="absolute w-5 h-0.5 bg-white/70 rotate-45"></span>'}`; b.title = on ? 'Getar aktif (ketuk untuk mematikan)' : 'Getar mati (ketuk untuk menyalakan)'; b.setAttribute('aria-label', b.title);
+            b.className = 'relative w-9 h-9 rounded-xl text-sm font-bold transition flex items-center justify-center ' + (on ? 'bg-teal-500/30 text-teal-200 hover:bg-teal-500/50' : 'bg-white/10 text-white/50 hover:bg-white/20');
+        }
+        function toggleSound() {
+            try { localStorage.setItem('santara_sound', soundOn() ? 'off' : 'on'); } catch (e) { /* abaikan */ }
+            updSoundBtn(); if (soundOn()) playSound('test');
+        }
+        function toggleVibrate() {
+            try { localStorage.setItem('santara_vibrate', vibrateOn() ? 'off' : 'on'); } catch (e) { /* abaikan */ }
+            updVibrateBtn(); if (vibrateOn()) doVibrate('test');
+        }
         async function recordScan(text) {
             const code = String(text).trim();
             if (!code || !studentToken || needSb()) return;
@@ -3997,6 +4054,7 @@ async function sendAlfaLateRecap() {
             try {
                 const { data, error } = await sb.rpc('student_scan', { p_token: studentToken, p_payload: code });
                 if (error) throw error;
+                giveScanFeedback(data.status === 'TERLAMBAT' ? 'terlambat' : 'hadir');
                 showToast('Absensi Berhasil', `${data.name} • ${data.status} pukul ${data.time}`);
                 await refreshData();
                 stopCameraAndBack();
@@ -4094,9 +4152,7 @@ async function sendAlfaLateRecap() {
                 <!-- Kop Surat Resmi A4 -->
                 <div class="flex items-center justify-between border-b-4 border-santara-navy pb-5">
                     <div class="flex items-center space-x-4">
-                        <div class="w-16 h-16 bg-santara-navy text-white rounded-2xl flex items-center justify-center font-black text-2xl shadow">
-                            NU
-                        </div>
+                        ${LOGO_SEKOLAH_URL ? `<img src="${esc(LOGO_SEKOLAH_URL)}" alt="Logo" class="w-16 h-16 rounded-2xl object-contain">` : `<div class="w-16 h-16 bg-santara-navy text-white rounded-2xl flex items-center justify-center font-black text-2xl shadow">${schoolInitials(mockState.schoolConfig.schoolName)}</div>`}
                         <div>
                             <h2 class="text-xl font-black text-santara-navy uppercase tracking-wider">${mockState.schoolConfig.schoolName}</h2>
                             <p class="text-xs font-bold text-teal-700">KOMPETENSI KEAHLIAN: ${mockState.schoolConfig.department}</p>
@@ -4259,11 +4315,41 @@ async function sendAlfaLateRecap() {
             renderReportsView(area);
         }
 
+        // ----- Laporan A4: periode, semester, dan rekap per siswa (aturan yang sama dengan Analitik) -----
+        function reportSemesterFor(date) { return +String(date).slice(5, 7) >= 7 ? 'Ganjil' : 'Genap'; }
+        function reportDefaultRange() {
+            const t = todayISO(), [y1, y2] = String(acadYear()).split('/').map(Number), sem = reportSemesterFor(t);
+            const from = sem === 'Ganjil' ? `${y1}-07-01` : `${y2}-01-01`, lim = sem === 'Ganjil' ? `${y1}-12-31` : `${y2}-06-30`, to = t < lim ? t : lim;
+            return { sem, from, to: to < from ? from : to };
+        }
+        function reportRange() {
+            const def = reportDefaultRange(), a = document.getElementById('reportStartDate')?.value || def.from, b = document.getElementById('reportEndDate')?.value || def.to;
+            return a <= b ? { from: a, to: b } : { from: b, to: a };
+        }
+        function onReportFilter(src) {
+            const q = id => document.getElementById(id), [y1, y2] = String(acadYear()).split('/').map(Number), t = todayISO();
+            if (src === 'sem') {
+                const g = q('reportSemester').value === 'Ganjil', lim = g ? `${y1}-12-31` : `${y2}-06-30`, from = g ? `${y1}-07-01` : `${y2}-01-01`;
+                q('reportStartDate').value = from; q('reportEndDate').value = t < lim ? (t < from ? from : t) : lim;
+            } else if (src === 'date') { q('reportSemester').value = reportSemesterFor(q('reportEndDate').value); }
+            renderReportsView(q('mainContentArea'));
+        }
+        function schoolInitials(name) {
+            const w = String(unesc(name || '')).trim().split(/\s+/).filter(x => x && !/^(SMK|SMA|SMP|SMKN|SMAN|MA|MAN|MTS|MTSN)$/i.test(x));
+            if (!w.length) return 'SK'; if (/^[A-Z]{2,3}$/.test(w[0])) return w[0];
+            return (w.filter(x => /^[A-Za-z]/.test(x)).slice(0, 2).map(x => x[0]).join('') || 'SK').toUpperCase();
+        }
+        function attendanceCountsInRange(from, to) {
+            const map = {}; mockState.students.forEach(st => { map[st.id] = { hadir: 0, terlambat: 0, sakit: 0, izin: 0, alfa: 0 }; });
+            (mockState.attendanceRows || []).forEach(a => { if (a.date < from || a.date > to || !statRowOk(a.sid, a.date)) return; const m = map[a.sid], k = String(a.status).toLowerCase(); if (m && k in m) m[k]++; });
+            return map;
+        }
         function renderReportsView(container) {
-            const semester = document.getElementById('reportSemester')?.value || 'Genap';
-            const tp = document.getElementById('reportTp')?.value || mockState.schoolConfig.academicYear;
-            const startDate = document.getElementById('reportStartDate')?.value || '2026-07-01';
-            const endDate = document.getElementById('reportEndDate')?.value || '2026-10-14';
+            const def = reportDefaultRange();
+            const semester = document.getElementById('reportSemester')?.value || def.sem;
+            const tp = mockState.schoolConfig.academicYear;
+            const startDate = document.getElementById('reportStartDate')?.value || def.from;
+            const endDate = document.getElementById('reportEndDate')?.value || def.to;
 
             container.innerHTML = `
                 <div class="space-y-6">
@@ -4284,7 +4370,7 @@ async function sendAlfaLateRecap() {
                         <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
                             <div>
                                 <label class="block font-bold text-gray-600 mb-1 uppercase">SEMESTER</label>
-                                <select id="reportSemester" class="w-full p-3 bg-gray-50 border rounded-xl font-semibold">
+                                <select id="reportSemester" onchange="onReportFilter('sem')" class="w-full p-3 bg-gray-50 border rounded-xl font-semibold">
                                     <option value="Genap" ${semester==='Genap'?'selected':''}>Semester Genap</option>
                                     <option value="Ganjil" ${semester==='Ganjil'?'selected':''}>Semester Ganjil</option>
                                 </select>
@@ -4293,16 +4379,15 @@ async function sendAlfaLateRecap() {
                                 <label class="block font-bold text-gray-600 mb-1 uppercase">TAHUN PELAJARAN</label>
                                 <select id="reportTp" class="w-full p-3 bg-gray-50 border rounded-xl font-semibold">
                                     <option value="${mockState.schoolConfig.academicYear}">${mockState.schoolConfig.academicYear}</option>
-                                    <option value="2025/2026">2025/2026</option>
                                 </select>
                             </div>
                             <div>
                                 <label class="block font-bold text-gray-600 mb-1 uppercase">TANGGAL MULAI</label>
-                                <input type="date" id="reportStartDate" value="${startDate}" class="w-full p-3 bg-gray-50 border rounded-xl font-semibold">
+                                <input type="date" id="reportStartDate" value="${startDate}" onchange="onReportFilter('date')" class="w-full p-3 bg-gray-50 border rounded-xl font-semibold">
                             </div>
                             <div>
                                 <label class="block font-bold text-gray-600 mb-1 uppercase">TANGGAL SELESAI</label>
-                                <input type="date" id="reportEndDate" value="${endDate}" class="w-full p-3 bg-gray-50 border rounded-xl font-semibold">
+                                <input type="date" id="reportEndDate" value="${endDate}" onchange="onReportFilter('date')" class="w-full p-3 bg-gray-50 border rounded-xl font-semibold">
                             </div>
                         </div>
 
@@ -4322,9 +4407,7 @@ async function sendAlfaLateRecap() {
                         <!-- Kop Surat Resmi -->
                         <div class="flex items-center justify-between border-b-4 border-santara-navy pb-5">
                             <div class="flex items-center space-x-4">
-                                <div class="w-16 h-16 bg-santara-navy text-white rounded-2xl flex items-center justify-center font-black text-2xl shadow">
-                                    NU
-                                </div>
+                                ${LOGO_SEKOLAH_URL ? `<img src="${esc(LOGO_SEKOLAH_URL)}" alt="Logo" class="w-16 h-16 rounded-2xl object-contain">` : `<div class="w-16 h-16 bg-santara-navy text-white rounded-2xl flex items-center justify-center font-black text-2xl shadow">${schoolInitials(mockState.schoolConfig.schoolName)}</div>`}
                                 <div>
                                     <h2 class="text-xl font-black text-santara-navy uppercase tracking-wider">${mockState.schoolConfig.schoolName}</h2>
                                     <p class="text-xs font-bold text-teal-700">KOMPETENSI KEAHLIAN: ${mockState.schoolConfig.department}</p>
@@ -4332,7 +4415,7 @@ async function sendAlfaLateRecap() {
                                 </div>
                             </div>
                             <div class="text-right hidden sm:block font-mono text-[11px] text-gray-600">
-                                <p class="font-bold">PERIODE: ${startDate} s.d. ${endDate}</p>
+                                <p class="font-bold">PERIODE: ${fmtDate(startDate)} s.d. ${fmtDate(endDate)}</p>
                                 <p>TP ${tp} • Semester ${semester}</p>
                             </div>
                         </div>
@@ -4344,48 +4427,33 @@ async function sendAlfaLateRecap() {
         }
 
         function renderAttendanceReportHtml() {
+            const rg = reportRange(), counts = attendanceCountsInRange(rg.from, rg.to), list = activeStudents();
+            const sum = { hadir: 0, terlambat: 0, sakit: 0, izin: 0, alfa: 0 }; let tHadir = 0, tAll = 0;
+            const th = 'border border-gray-300 p-2.5 text-center', td = 'border border-gray-300 p-2 text-center font-bold';
+            const rows = list.map((s, idx) => {
+                const c = counts[s.id], total = c.hadir + c.terlambat + c.sakit + c.izin + c.alfa, pct = total ? round1((c.hadir + c.terlambat) * 100 / total) : null;
+                Object.keys(sum).forEach(k => { sum[k] += c[k]; }); tHadir += c.hadir + c.terlambat; tAll += total;
+                return `<tr><td class="border border-gray-300 p-2 text-center text-gray-500">${idx + 1}</td><td class="border border-gray-300 p-2 font-mono font-medium">${s.nis}</td><td class="border border-gray-300 p-2 font-bold text-santara-navy">${s.name}</td>
+                    <td class="${td} text-green-700">${c.hadir}</td><td class="${td} text-yellow-700">${c.terlambat}</td><td class="${td} text-blue-700">${c.sakit}</td><td class="${td} text-purple-700">${c.izin}</td><td class="${td} text-red-700">${c.alfa}</td><td class="${td} text-gray-600">${total}</td><td class="${td} text-santara-navy">${pct == null ? '-' : pct + '%'}</td></tr>`;
+            }).join('');
+            const clsPct = tAll ? round1(tHadir * 100 / tAll) : null;
             return `
                 <div class="text-center py-2">
                     <h3 class="text-base font-extrabold text-santara-navy uppercase tracking-tight">LAPORAN REKAPITULASI KEHADIRAN KELAS ${mockState.schoolConfig.className}</h3>
-                    <p class="text-xs text-gray-600 font-medium">Wali Kelas: ${mockState.schoolConfig.teacherName} • Total Siswa: ${mockState.students.length} Siswa</p>
+                    <p class="text-xs text-gray-600 font-medium">Wali Kelas: ${mockState.schoolConfig.teacherName} • Total Siswa: ${list.length} Siswa</p>
                 </div>
-
                 <div class="overflow-x-auto pt-2">
                     <table class="w-full text-left text-xs border-collapse border border-gray-300">
-                        <thead>
-                            <tr class="bg-gray-100 font-bold text-gray-700">
-                                <th class="border border-gray-300 p-2.5 text-center w-12">No</th>
-                                <th class="border border-gray-300 p-2.5">NISN</th>
-                                <th class="border border-gray-300 p-2.5">Nama Siswa</th>
-                                <th class="border border-gray-300 p-2.5 text-center">Hadir</th>
-                                <th class="border border-gray-300 p-2.5 text-center">Terlambat</th>
-                                <th class="border border-gray-300 p-2.5 text-center">Sakit</th>
-                                <th class="border border-gray-300 p-2.5 text-center">Izin</th>
-                                <th class="border border-gray-300 p-2.5 text-center">Alfa</th>
-                                <th class="border border-gray-300 p-2.5 text-center">Persentase</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-gray-200">
-                            ${mockState.students.map((s, idx) => {
-                                const sum = s.attendanceSummary || { hadir: 22, terlambat: 0, sakit: 0, izin: 0, alfa: 0 };
-                                const totalHadir = sum.hadir + sum.terlambat;
-                                const pct = Math.round((totalHadir / 24) * 100);
-                                return `
-                                    <tr>
-                                        <td class="border border-gray-300 p-2 text-center text-gray-500">${idx + 1}</td>
-                                        <td class="border border-gray-300 p-2 font-mono font-medium">${s.nis}</td>
-                                        <td class="border border-gray-300 p-2 font-bold text-santara-navy">${s.name}</td>
-                                        <td class="border border-gray-300 p-2 text-center text-green-700 font-bold">${sum.hadir}</td>
-                                        <td class="border border-gray-300 p-2 text-center text-yellow-700 font-bold">${sum.terlambat}</td>
-                                        <td class="border border-gray-300 p-2 text-center text-blue-700 font-bold">${sum.sakit}</td>
-                                        <td class="border border-gray-300 p-2 text-center text-purple-700 font-bold">${sum.izin}</td>
-                                        <td class="border border-gray-300 p-2 text-center text-red-700 font-bold">${sum.alfa}</td>
-                                        <td class="border border-gray-300 p-2 text-center font-bold text-santara-navy">${pct}%</td>
-                                    </tr>
-                                `;
-                            }).join('')}
+                        <thead><tr class="bg-gray-100 font-bold text-gray-700">
+                            <th class="border border-gray-300 p-2.5 text-center w-12">No</th><th class="border border-gray-300 p-2.5">NISN</th><th class="border border-gray-300 p-2.5">Nama Siswa</th>
+                            <th class="${th}">Hadir</th><th class="${th}">Terlambat</th><th class="${th}">Sakit</th><th class="${th}">Izin</th><th class="${th}">Alfa</th><th class="${th}">Hari Tercatat</th><th class="${th}">Persentase</th>
+                        </tr></thead>
+                        <tbody class="divide-y divide-gray-200">${rows || '<tr><td colspan="10" class="p-4 text-center text-gray-400">Belum ada siswa aktif.</td></tr>'}
+                            <tr class="bg-gray-50 font-extrabold"><td colspan="3" class="border border-gray-300 p-2 text-right">Jumlah / rata-rata kelas</td>
+                                <td class="${td} text-green-700">${sum.hadir}</td><td class="${td} text-yellow-700">${sum.terlambat}</td><td class="${td} text-blue-700">${sum.sakit}</td><td class="${td} text-purple-700">${sum.izin}</td><td class="${td} text-red-700">${sum.alfa}</td><td class="${td} text-gray-600">${tAll}</td><td class="${td} text-santara-navy">${clsPct == null ? '-' : clsPct + '%'}</td></tr>
                         </tbody>
                     </table>
+                    <p class="text-[10px] text-gray-500 mt-2">Persentase = (Hadir + Terlambat) ÷ Hari Tercatat pada periode yang dipilih, sehingga selalu 0–100%. Akhir pekan, hari libur, dan masa skorsing tidak dihitung; Alfa otomatis (bila diaktifkan) ikut dihitung.</p>
                 </div>
 
                 <!-- Tanda Tangan -->
@@ -4405,10 +4473,12 @@ async function sendAlfaLateRecap() {
         }
 
         function renderDisciplinaryReportHtml() {
+            const rg = reportRange(), vlist = mockState.violations.filter(v => (v.status || 'TERBUKTI') === 'TERBUKTI' && (v.rawDate || '') >= rg.from && (v.rawDate || '') <= rg.to), clist = mockState.counseling.filter(c => (c.rawDate || '') >= rg.from && (c.rawDate || '') <= rg.to);
             return `
                 <div class="text-center py-2">
                     <h3 class="text-base font-extrabold text-santara-navy uppercase tracking-tight">LAPORAN REKAPITULASI KEDISIPLINAN & BK KELAS ${mockState.schoolConfig.className}</h3>
-                    <p class="text-xs text-gray-600 font-medium">Wali Kelas: ${mockState.schoolConfig.teacherName} • Total Kasus Tercatat: ${mockState.violations.length + mockState.counseling.length}</p>
+                    <p class="text-xs text-gray-600 font-medium">Wali Kelas: ${mockState.schoolConfig.teacherName} • Total Kasus Tercatat: ${vlist.length + clist.length}</p>
+                    <p class="text-[10px] text-gray-500">Hanya pelanggaran berstatus Terbukti dan sesi pembinaan pada periode yang dipilih.</p>
                 </div>
 
                 <div class="space-y-4 pt-2">
@@ -4426,14 +4496,14 @@ async function sendAlfaLateRecap() {
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-200">
-                            ${mockState.violations.length === 0 ? `<tr><td colspan="7" class="p-4 text-center text-gray-400">Tidak ada pelanggaran tercatat.</td></tr>` : mockState.violations.map((v, idx) => `
+                            ${vlist.length === 0 ? `<tr><td colspan="7" class="p-4 text-center text-gray-400">Tidak ada pelanggaran tercatat.</td></tr>` : vlist.map((v, idx) => `
                                 <tr>
                                     <td class="border border-gray-300 p-2 text-center text-gray-500">${idx + 1}</td>
                                     <td class="border border-gray-300 p-2 font-mono">${v.date}</td>
                                     <td class="border border-gray-300 p-2 font-bold text-santara-navy">${v.studentName} <span class="font-mono font-normal text-[10px]">(${v.nis})</span></td>
                                     <td class="border border-gray-300 p-2 text-gray-800">${v.violation}</td>
                                     <td class="border border-gray-300 p-2 font-semibold">${v.category}</td>
-                                    <td class="border border-gray-300 p-2 text-center font-mono font-bold text-red-600">${v.points}</td>
+                                    <td class="border border-gray-300 p-2 text-center font-mono font-bold text-red-600">+${v.pts != null ? v.pts : Math.abs(v.points)}</td>
                                     <td class="border border-gray-300 p-2 text-gray-700">${v.action}</td>
                                 </tr>
                             `).join('')}
@@ -4452,7 +4522,7 @@ async function sendAlfaLateRecap() {
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-200">
-                            ${mockState.counseling.length === 0 ? `<tr><td colspan="5" class="p-4 text-center text-gray-400">Tidak ada sesi konseling tercatat.</td></tr>` : mockState.counseling.map((c, idx) => `
+                            ${clist.length === 0 ? `<tr><td colspan="5" class="p-4 text-center text-gray-400">Tidak ada sesi konseling tercatat.</td></tr>` : clist.map((c, idx) => `
                                 <tr>
                                     <td class="border border-gray-300 p-2 text-center text-gray-500">${idx + 1}</td>
                                     <td class="border border-gray-300 p-2 font-mono">${c.date}</td>
