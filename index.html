@@ -32,7 +32,7 @@
         }
     </script>
     <!-- Fonts & Icons -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Kalam:wght@300;400;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Kalam:wght@300;400;700&family=Caveat:wght@400;600&family=Patrick+Hand&family=Reenie+Beanie&family=Shadows+Into+Light&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Supabase JS SDK (versi dipin) -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -4125,69 +4125,124 @@ async function sendAlfaLateRecap() {
             const d = computeDiscipline(st), al = computeAlert(st), needs = (pct != null && pct < 90) || vio.length > 0 || c.alfa > 0 || d.stage >= 1;
             // --- kehadiran ---
             let attendance;
-            if (pct == null) attendance = `Belum ada catatan kehadiran ananda pada periode ${fmtDate(from)} s.d. ${fmtDate(to)}.`;
+            if (pct == null) attendance = `Belum ada catatan kehadiran ananda pada periode ${fmtDate(from)} s.d. ${fmtDate(to)}, sehingga kami belum dapat menyampaikan gambarannya. Kami tetap berharap ananda selalu bersemangat hadir di sekolah.`;
             else {
-                const level = pct >= 95 ? 'sangat baik' : pct >= 90 ? 'baik' : pct >= 80 ? 'cukup baik, namun masih perlu ditingkatkan' : 'masih perlu perhatian bersama';
-                const parts = []; if (c.terlambat) parts.push(`terlambat ${c.terlambat} kali`); if (c.sakit) parts.push(`sakit ${c.sakit} hari`); if (c.izin) parts.push(`izin ${c.izin} hari`); if (c.alfa) parts.push(`tanpa keterangan ${c.alfa} hari`);
-                const detail = parts.length ? `Rinciannya: ${plJoin(parts)}.` : 'Ananda tidak memiliki catatan terlambat maupun tidak hadir pada periode ini.';
-                const tail = pct >= 95 ? 'Kehadiran yang tinggi ini menunjukkan komitmen yang besar dalam mengikuti kegiatan belajar di sekolah.' : pct >= 90 ? 'Kami berharap kehadiran ini dapat terus dipertahankan.' : pct >= 80 ? 'Kami berharap kehadiran ananda dapat lebih ditingkatkan.' : 'Kehadiran yang teratur sangat penting agar ananda tidak tertinggal pelajaran.';
-                attendance = `Pada periode ${fmtDate(from)} s.d. ${fmtDate(to)}, ananda tercatat memiliki kehadiran yang ${level}, yaitu ${plPct(pct)}% (hadir ${okDays} dari ${total} hari tercatat). ${detail} ${tail}`;
+                const lvl = pct >= 95 ? 'sangat baik' : pct >= 90 ? 'baik' : pct >= 80 ? 'cukup baik dan terus bertumbuh' : 'masih perlu kita dampingi bersama';
+                const parts = []; if (c.terlambat) parts.push(`${c.terlambat} hari datang terlambat`); if (c.sakit) parts.push(`${c.sakit} hari sakit`); if (c.izin) parts.push(`${c.izin} hari izin`); if (c.alfa) parts.push(`${c.alfa} hari belum disertai keterangan`);
+                const detail = parts.length ? `Di antaranya ada ${plJoin(parts)}.` : 'Ananda tidak pernah terlambat maupun absen pada periode ini, sungguh membanggakan.';
+                const tail = pct >= 95 ? 'Semangat dan komitmen ananda untuk hadir setiap hari patut kita apresiasi. Terima kasih atas dukungan Bapak/Ibu di rumah.' : pct >= 90 ? 'Ini sudah sangat baik, dan kami yakin ananda mampu mempertahankannya.' : pct >= 80 ? 'Kami yakin dengan sedikit dorongan dan dukungan, ananda dapat hadir lebih rutin lagi.' : 'Kami memahami setiap anak punya tantangannya masing-masing. Mari kita dampingi ananda bersama-sama agar semangat belajarnya kembali tumbuh dan ia tidak tertinggal pelajaran.';
+                attendance = `Pada periode ${fmtDate(from)} s.d. ${fmtDate(to)}, ananda hadir di sekolah ${okDays} dari ${total} hari tercatat, atau ${plPct(pct)}%. Kehadiran ananda tergolong ${lvl}. ${detail} ${tail}`;
             }
             // --- sikap dan perilaku ---
-            let behavior = vio.length ? `Pada periode ini terdapat ${vio.length} catatan terkait kedisiplinan${top.length ? `, antara lain ${plJoin(top)}` : ''}. Hal ini menjadi bahan pembinaan bersama.` : 'Secara umum ananda tidak memiliki catatan pelanggaran tata tertib pada periode ini.';
-            behavior += ` Skor karakter ananda saat ini ${d.karakter} dari 100.`;
-            if (cs > 0) behavior += ` Ananda juga telah mendapatkan ${cs} kali pembinaan/konseling dari wali kelas.`;
-            // --- kelebihan (hanya dari data nyata; selain itu kalimat umum) ---
+            let behavior = vio.length
+                ? `Pada periode ini ada ${vio.length} hal terkait tata tertib${top.length ? ` (antara lain ${plJoin(top)})` : ''} yang sedang kami bantu ananda perbaiki. Ini bagian yang wajar dari proses bertumbuh, dan kami yakin ananda mampu melakukannya dengan baik bersama dukungan kita semua.`
+                : 'Ananda menunjukkan sikap yang baik di sekolah, dan pada periode ini tidak ada catatan pelanggaran tata tertib. Terima kasih telah membimbingnya dengan penuh kasih.';
+            behavior += d.karakter >= 100 ? ' Nilai karakter ananda sempurna, 100 dari 100.' : ` Nilai karakter ananda saat ini ${d.karakter} dari 100, dan masih sangat bisa terus meningkat.`;
+            if (cs > 0) behavior += ` Ananda juga telah mendapat ${cs} kali pendampingan dari wali kelas sebagai bentuk dukungan kami.`;
+            // --- kelebihan (hanya dari data nyata; selain itu kalimat umum yang menguatkan) ---
             const KIND = { UPACARA: 'dipercaya menjadi petugas upacara atau kepanitiaan', KEBERSIHAN: 'aktif membantu kebersihan dan penataan fasilitas sekolah', KEHADIRAN_100: 'pernah mencapai kehadiran penuh (100%) pada satu bulan', PRESTASI: 'meraih prestasi tingkat kabupaten atau lebih' };
             const pos = []; [...new Set((mockState.remissions || []).filter(r => r.sid === st.id && r.status === 'APPROVED' && r.year === acadYear()).map(r => r.kind))].forEach(k => { if (KIND[k]) pos.push(KIND[k]); });
             if (total > 0 && c.alfa === 0 && d.total === 0) pos.unshift('kehadiran dan sikap yang sangat baik tanpa catatan pelanggaran');
             if (st.isQrOfficer) pos.push('dipercaya sebagai petugas QR kelas');
-            const strengths = (pos.length ? `Ananda menunjukkan hal-hal yang patut dibanggakan, yaitu ${plJoin(pos)}. ` : '') + 'Kami melihat ananda memiliki potensi yang dapat terus dikembangkan, dan kami berharap Bapak/Ibu turut menggali minat serta bakatnya.';
-            // --- saran ---
+            const strengths = (pos.length ? `Ada banyak hal yang patut dibanggakan dari ananda, yaitu ${plJoin(pos)}. ` : '') + 'Kami percaya setiap anak memiliki keunikan dan potensi yang luar biasa. Mari kita bersama-sama menumbuhkan bakat dan minat ananda agar ia semakin percaya diri.';
+            // --- saran: lembut dan mengajak bekerja sama ---
             const adv = [];
-            if (c.alfa > 0 || (pct != null && pct < 90)) adv.push('Mohon dukungan Bapak/Ibu agar ananda hadir setiap hari. Bila berhalangan, mohon disampaikan keterangan kepada wali kelas pada hari yang sama.');
-            if (c.terlambat >= 3) adv.push('Mohon bantu ananda mempersiapkan diri sejak malam hari agar dapat tiba di sekolah sebelum jam masuk.');
-            if (vio.length) adv.push(`Mohon bimbingan di rumah terkait tata tertib sekolah${top.length ? `, khususnya mengenai ${top[0]}` : ''}.`);
-            if (d.stage >= 2 || al) adv.push('Kami mohon kesediaan Bapak/Ibu untuk berdiskusi dengan wali kelas dalam waktu dekat.');
-            adv.push('Dampingi ananda agar tetap fokus dan konsisten belajar di rumah.');
-            adv.push(`Jika ada kendala atau masalah di sekolah, jangan ragu untuk berkomunikasi dengan kami${sc.teacherPhone ? ` melalui WhatsApp ${sc.teacherPhone}` : ''}.`);
-            // --- pesan khusus dan penutup ---
+            if (c.alfa > 0 || (pct != null && pct < 90)) adv.push('Mohon doa dan dukungan Bapak/Ibu agar ananda semakin bersemangat hadir setiap hari. Bila ananda berhalangan, kabar singkat kepada wali kelas sangat membantu kami.');
+            if (c.terlambat >= 3) adv.push('Ajak ananda menyiapkan seragam dan perlengkapan sejak malam hari, agar pagi terasa lebih tenang dan ananda dapat tiba di sekolah tepat waktu.');
+            if (vio.length) adv.push(`Mohon bimbingan penuh kasih di rumah mengenai tata tertib sekolah${top.length ? `, khususnya terkait ${top[0]}` : ''}. Pujian atas usaha kecilnya akan sangat berarti baginya.`);
+            if (d.stage >= 2 || al) adv.push('Kami ingin berdiskusi dengan Bapak/Ibu secara hangat dan terbuka agar bersama-sama dapat menemukan langkah terbaik bagi ananda. Mohon kesediaan Bapak/Ibu meluangkan waktu untuk bertemu atau berbincang dengan wali kelas.');
+            adv.push('Temani ananda belajar dengan penuh semangat di rumah; dukungan dan pelukan hangat Bapak/Ibu adalah motivasi terbesarnya.');
+            adv.push(`Jika ada kendala di rumah maupun di sekolah, jangan ragu menghubungi kami${sc.teacherPhone ? ` melalui WhatsApp ${sc.teacherPhone}` : ''}; kami siap mendengarkan dan membantu.`);
+            // --- pesan khusus: untuk orang tua, lalu satu bagian hangat untuk ananda ---
             const special = needs
-                ? `Kami percaya ${first} mampu menjadi pribadi yang lebih baik lagi, dan dengan dukungan Bapak/Ibu, hal-hal yang masih kurang dapat diperbaiki bersama. Teruslah belajar dengan semangat, jaga sikap dan perilaku, serta raih prestasi setinggi mungkin. Setiap langkah kecil yang baik akan membawa masa depan yang besar. Kami selalu mendukung dan mendoakan yang terbaik untuk ${first}.`
-                : `Kami bangga dengan perkembangan ${first} dan percaya ${first} mampu menjadi pribadi yang lebih baik lagi. Teruslah belajar dengan semangat, jaga sikap dan perilaku, serta raih prestasi setinggi mungkin. Setiap langkah kecil yang baik akan membawa masa depan yang besar. Kami selalu mendukung dan mendoakan yang terbaik untuk ${first}.`;
+                ? `Kami percaya ${first} adalah anak yang berharga dan mampu tumbuh menjadi pribadi yang lebih baik lagi. Terima kasih, Bapak/Ibu, atas kepercayaan dan kerja samanya; bersama-sama kita dampingi ${first} dengan sabar dan penuh kasih. Untuk ${first}: jangan takut berbuat salah, karena dari situ kita belajar. Teruslah mencoba, jaga semangatmu, dan ingat bahwa setiap langkah kecil yang baik akan membawa masa depan yang besar. Kami selalu mendukung dan mendoakan yang terbaik untukmu.`
+                : `Kami sangat bangga dengan perkembangan ${first}. Terima kasih, Bapak/Ibu, telah menjadi pendamping terbaik baginya. Untuk ${first}: teruslah belajar dengan semangat, jaga sikap baikmu, dan raih mimpimu setinggi mungkin. Setiap langkah kecil yang baik akan membawa masa depan yang besar. Kami selalu mendukung dan mendoakan yang terbaik untukmu.`;
             return {
-                opening: `Kami ucapkan terima kasih atas kepercayaan Bapak/Ibu yang telah mempercayakan ${st.gender === 'P' ? 'putrinya' : 'putranya'} untuk menempuh pendidikan di ${unesc(sc.schoolName)}. Melalui surat ini, kami ingin menyampaikan informasi mengenai kondisi ${nm} selama berada di sekolah, baik dari segi kehadiran, perilaku, maupun perkembangan belajarnya.`,
+                opening: `Semoga Bapak/Ibu beserta keluarga senantiasa dalam keadaan sehat dan bahagia. Kami ucapkan terima kasih atas kepercayaan Bapak/Ibu yang telah mempercayakan ${st.gender === 'P' ? 'putrinya' : 'putranya'} untuk menempuh pendidikan di ${unesc(sc.schoolName)}. Melalui surat ini, kami ingin berbagi kabar tentang perjalanan ananda ${nm} di sekolah, baik dari segi kehadiran, sikap, maupun perkembangan belajarnya.`,
                 attendance, behavior, strengths, advice: adv.join('\n'), special,
-                closing: 'Demikian surat ini kami sampaikan. Atas perhatian dan kerja sama Bapak/Ibu, kami ucapkan terima kasih.'
+                closing: 'Demikian surat ini kami sampaikan dengan penuh rasa hormat. Terima kasih atas doa, kepercayaan, dan kerja sama Bapak/Ibu; kami yakin dengan kebersamaan ini ananda akan terus tumbuh menjadi pribadi yang membanggakan.'
             };
         }
         function plBr(t) { return esc(t).replace(/\n/g, '<br>'); }
+        // ----- gaya tulisan tangan: tiap huruf dan kata sedikit berbeda (miring, tinggi, ukuran, kepekatan tinta), garis bawah digambar tangan, tanda tangan coretan -----
+        const HW_FONTS = { caveat: ["'Caveat'", 1.28, 1.42, 'Caveat (natural, miring)', 0], kalam: ["'Kalam'", 1.0, 1.7, 'Kalam (rapi)', 1], patrick: ["'Patrick Hand'", 1.05, 1.58, 'Patrick Hand (cetak rapi)', 1.5], reenie: ["'Reenie Beanie'", 1.5, 1.32, 'Reenie Beanie (cepat)', 0], shadows: ["'Shadows Into Light'", 1.08, 1.55, 'Shadows Into Light', 1] };
+        const HW_SLANT = { tegak: [0, 0], sedikit: [5, -0.55], miring: [9, -1.0] };   // [kondong huruf (derajat), kemiringan garis tulisan (derajat, negatif = naik ke kanan)]   // [keluarga huruf, skala, jarak baris, nama, kemiringan tambahan (derajat)]
+        const HW_INK_COLOR = '#111111';   // tinta hitam
+        function hwRng(seed) { let a = (seed >>> 0) || 1; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+        function hwInit(seed, ink) { const r = hwRng(seed); return { r, i: 0, ink, ph1: r() * 6.28, ph2: r() * 6.28 }; }
+        function hwWord(w, H) {
+            const r = H.r, i = H.i++, f = n => n.toFixed(3);
+            const dy = Math.sin(i * 0.33 + H.ph1) * 0.035 + Math.sin(i * 1.1 + H.ph2) * 0.012 + (r() - 0.5) * 0.02, rot = Math.sin(i * 0.21 + H.ph2) * 0.5 + (r() - 0.5) * 1.1;
+            const chars = [...w].map(c => `<span style="display:inline-block;transform:translateY(${f((r() - 0.5) * 0.045)}em) rotate(${((r() - 0.5) * 3.2).toFixed(1)}deg) scale(${(0.95 + r() * 0.11).toFixed(2)},${(0.95 + r() * 0.1).toFixed(2)});opacity:${(0.86 + r() * 0.14).toFixed(2)};margin-right:${f((r() - 0.4) * 0.025)}em">${esc(c)}</span>`).join('');
+            return `<span style="display:inline-block;white-space:nowrap;transform:translateY(${f(dy)}em) rotate(${rot.toFixed(2)}deg);transform-origin:left bottom;margin-right:${f((r() - 0.35) * 0.09)}em">${chars}</span>`;
+        }
+        function hwText(txt, H) { return String(txt).split('\n').map(l => l.split(/\s+/).filter(Boolean).map(w => hwWord(w, H)).join(' ')).join('<br>'); }
+        function hwHead(txt, H, big) {   // judul dengan garis bawah bergelombang seperti digambar dengan pena
+            const r = H.r, y = () => (4 + (r() - 0.5) * 2.6).toFixed(2);
+            const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 8' preserveAspectRatio='none'><path d='M0,${y()} C18,${y()} 34,${y()} 52,${y()} S84,${y()} 100,${y()}' stroke='${H.ink}' stroke-width='1.3' fill='none' stroke-linecap='round' vector-effect='non-scaling-stroke'/></svg>`;
+            return `<div style="display:inline-block;padding-bottom:.32em;margin-top:.5em;${big ? 'font-size:1.12em;' : 'font-weight:600;'}background:url('data:image/svg+xml,${encodeURIComponent(svg).replace(/'/g, '%27')}') no-repeat left bottom / 100% .4em;">${hwText(txt, H)}</div>`;
+        }
+        function hwBlock(inner, H, extra) { return `<div style="margin-left:${(H.r() * 5).toFixed(1)}px;transform:rotate(${((H.tilt || 0) + (H.r() - 0.5) * 0.5).toFixed(2)}deg) skewX(${(-(H.slant || 0) * (0.8 + H.r() * 0.4)).toFixed(2)}deg);transform-origin:left center;${extra || ''}">${inner}</div>`; }
+        function hwSignature(H) {   // coretan tanda tangan acak: tonjolan awal, lengkung berubah-ubah, kadang lingkaran kecil, dan garis penutup
+            const r = H.r, pts = []; let x = 8;
+            pts.push([x, 40 + r() * 6]); pts.push([x += 4 + r() * 4, 3 + r() * 9]); pts.push([x += 5 + r() * 4, 36 + r() * 8]);
+            const n = 5 + Math.floor(r() * 4);
+            for (let k = 0; k < n; k++) {
+                if (r() < 0.35) { const cx = x + 9, cy = 22 + r() * 10; pts.push([cx - 6, cy + 9], [cx, cy - 11], [cx + 9, cy], [cx + 2, cy + 9], [cx - 4, cy - 2]); x = cx + 4; }
+                x += 8 + r() * 9; pts.push([x, k % 2 === 0 ? 12 + r() * 16 : 32 + r() * 14]);
+            }
+            pts.push([x += 12 + r() * 10, 34 + r() * 8]);
+            const P = i => pts[Math.max(0, Math.min(pts.length - 1, i))]; let d = `M${P(0)[0].toFixed(1)},${P(0)[1].toFixed(1)}`;
+            for (let k = 0; k < pts.length - 1; k++) { const p0 = P(k - 1), p1 = P(k), p2 = P(k + 1), p3 = P(k + 2); d += ` C${(p1[0] + (p2[0] - p0[0]) / 6).toFixed(1)},${(p1[1] + (p2[1] - p0[1]) / 6).toFixed(1)} ${(p2[0] - (p3[0] - p1[0]) / 6).toFixed(1)},${(p2[1] - (p3[1] - p1[1]) / 6).toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`; }
+            const w = Math.round(x + 16), sw = `M${(6 + r() * 8).toFixed(1)},${(47 + r() * 4).toFixed(1)} Q${(w / 2).toFixed(0)},${(40 + r() * 6).toFixed(1)} ${w - 3},${(33 + r() * 9).toFixed(1)}`;
+            return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} 56" style="height:3.3em;width:auto;display:block;margin:.15em 0;transform:rotate(${((r() - 0.5) * 6).toFixed(1)}deg)"><path d="${d}" stroke="${H.ink}" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="${sw}" stroke="${H.ink}" stroke-width="1.2" fill="none" stroke-linecap="round"/></svg>`;
+        }
+        function plSigHtml(P, H, hand) {
+            const mode = P.sig === 'auto' || !P.sig ? (hand ? 'scribble' : 'none') : P.sig;
+            if (mode === 'img' && P.sigImg && /^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+\/=]+$/.test(P.sigImg)) return `<img src="${P.sigImg}" alt="Tanda tangan" style="height:3.2em;max-width:11em;object-fit:contain;mix-blend-mode:multiply;display:block;margin:.1em 0">`;
+            if (mode === 'none') return '<br><br><br>';
+            return hand ? hwSignature(H) : '<br><br><br>';
+        }
         function parentLetterHtml(P, size, lh) {
             const st = studentById(P.sid), sc = mockState.schoolConfig, hand = P.style === 'hand', sal = PL_SALAM[P.salam] || PL_SALAM.islam;
-            const parent = unesc(st.parent || '').trim(), kepada = parent && parent !== '-' ? `Bapak/Ibu ${esc(parent)}` : 'Bapak/Ibu Orang Tua/Wali Murid';
-            const tgl = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }), place = placeName();
-            const ink = hand ? 'color:#1c2a7a;' : 'color:#111;', font = hand ? `font-family:'Kalam','Segoe Print','Bradley Hand','Comic Sans MS',cursive;line-height:${lh || 1.75};` : `font-family:'Times New Roman',Times,serif;line-height:${lh || 1.55};`;
-            const head = t => hand ? `<div style="font-weight:700;text-decoration:underline;margin:.7em 0 .1em;">– ${t}</div>` : `<div style="font-weight:700;margin:.8em 0 .15em;">${t}</div>`;
-            const sec = (key, title, body) => P.inc[key] && body ? `<div style="break-inside:avoid;">${head(title)}<div>${body}</div></div>` : '';
-            const adv = P.advice.split('\n').map(x => x.trim()).filter(Boolean);
-            const kop = hand ? '' : `<div style="text-align:center;border-bottom:3px double #111;padding-bottom:6px;margin-bottom:12px;"><div style="font-weight:700;font-size:1.25em;text-transform:uppercase;">${esc(unesc(sc.schoolName))}</div><div style="font-weight:600;">Program Keahlian ${esc(unesc(sc.department))}</div><div style="font-size:.85em;">${esc(unesc(sc.address))}</div></div>`;
-            return `<div style="${font}${ink}font-size:${size};">${kop}
+            
+            const tgl = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }), place = placeName(), adv = P.advice.split('\n').map(x => x.trim()).filter(Boolean);
+            if (hand) {
+                const F = HW_FONTS[P.font] || HW_FONTS.caveat, ink = HW_INK_COLOR, H = Object.assign(hwInit(P.seed || 1, ink), { slant: HW_SLANT[P.slant] != null ? HW_SLANT[P.slant][0] + F[4] : HW_SLANT.sedikit[0] + F[4], tilt: HW_SLANT[P.slant] != null ? HW_SLANT[P.slant][1] : HW_SLANT.sedikit[1] }), num = parseFloat(size), unit = String(size).replace(/[\d.]/g, '');
+                const T = t => hwText(t, H), sec = (key, title, body) => P.inc[key] && body ? `<div style="break-inside:avoid;">${hwHead('– ' + title, H)}${hwBlock(T(body), H)}</div>` : '';
+                return `<div style="font-family:${F[0]},'Segoe Print','Bradley Hand','Comic Sans MS',cursive;color:${ink};text-shadow:0 0 .5px ${ink}99;font-size:${(num * F[1]).toFixed(2)}${unit};line-height:${lh || F[2]};padding-right:12px;">
+                    ${hwBlock(T(`${place ? place + ', ' : ''}${tgl}`), H, 'text-align:right;')}
+                    ${hwBlock(T(`Kepada Yth.\nBapak/Ibu Orang Tua/Wali Murid\ndari ananda ${plTitle(st.name)} (Kelas ${unesc(sc.className)})\ndi Tempat`), H, 'margin-top:.6em;')}
+                    ${hwHead(sal.open, H, true)}
+                    ${hwBlock(T('Dengan hormat,\n' + P.opening), H, 'margin-top:.2em;')}
+                    ${sec('attendance', 'Kondisi Kehadiran', P.attendance)}${sec('behavior', 'Perilaku dan Sikap', P.behavior)}${sec('strengths', 'Kelebihan dan Potensi', P.strengths)}
+                    ${P.inc.advice && adv.length ? `<div style="break-inside:avoid;">${hwHead('– Catatan dan Saran', H)}${adv.map(a => hwBlock(`<div style="display:flex;gap:.45em;margin-left:.9em;"><span>${hwWord('•', H)}</span><span>${T(a)}</span></div>`, H)).join('')}</div>` : ''}
+                    ${P.inc.special && P.special ? hwBlock(T(P.special), H, 'margin-top:.7em;break-inside:avoid;') : ''}
+                    ${hwBlock(T(P.closing), H, 'margin-top:.7em;')}
+                    ${hwHead(sal.close, H)}
+                    <div style="margin-top:.9em;margin-left:58%;break-inside:avoid;">${hwBlock(T('Wali Kelas,'), H)}${plSigHtml(P, H, true)}${hwBlock(`<span style="font-weight:600">${T(unesc(sc.teacherName))}</span>${sc.teacherNip ? '<br>' + T('NIP. ' + sc.teacherNip) : ''}`, H)}</div>
+                </div>`;
+            }
+            const sec = (key, title, body) => P.inc[key] && body ? `<div style="break-inside:avoid;"><div style="font-weight:700;margin:.8em 0 .15em;">${title}</div><div>${plBr(body)}</div></div>` : '';
+            const kop = `<div style="text-align:center;border-bottom:3px double #111;padding-bottom:6px;margin-bottom:12px;"><div style="font-weight:700;font-size:1.25em;text-transform:uppercase;">${esc(unesc(sc.schoolName))}</div><div style="font-weight:600;">Program Keahlian ${esc(unesc(sc.department))}</div><div style="font-size:.85em;">${esc(unesc(sc.address))}</div></div>`;
+            const H0 = hwInit(1, '#111');
+            return `<div style="font-family:'Times New Roman',Times,serif;line-height:${lh || 1.55};color:#111;font-size:${size};">${kop}
                 <div style="text-align:right;">${place ? esc(place) + ', ' : ''}${tgl}</div>
-                <div style="margin-top:.6em;">Kepada Yth.<br>${kepada}<br>Orang Tua/Wali dari ananda <b>${esc(plTitle(st.name))}</b> (Kelas ${esc(unesc(sc.className))})<br>di Tempat</div>
-                <div style="margin-top:.8em;${hand ? 'text-decoration:underline;font-size:1.15em;' : 'font-weight:700;'}">${esc(sal.open)}</div>
+                <div style="margin-top:.6em;">Kepada Yth.<br>Bapak/Ibu Orang Tua/Wali Murid<br>dari ananda <b>${esc(plTitle(st.name))}</b> (Kelas ${esc(unesc(sc.className))})<br>di Tempat</div>
+                <div style="margin-top:.8em;font-weight:700;">${esc(sal.open)}</div>
                 <div style="margin-top:.4em;">Dengan hormat,<br>${plBr(P.opening)}</div>
-                ${sec('attendance', 'Kondisi Kehadiran', plBr(P.attendance))}${sec('behavior', 'Perilaku dan Sikap', plBr(P.behavior))}${sec('strengths', 'Kelebihan dan Potensi', plBr(P.strengths))}
-                ${P.inc.advice && adv.length ? `<div style="break-inside:avoid;">${head('Catatan dan Saran')}<ul style="margin:.1em 0 0 1.3em;padding:0;list-style:disc;">${adv.map(a => `<li>${esc(a)}</li>`).join('')}</ul></div>` : ''}
-                ${P.inc.special && P.special ? `<div style="margin-top:.8em;break-inside:avoid;${hand ? '' : 'font-style:italic;'}">${plBr(P.special)}</div>` : ''}
+                ${sec('attendance', 'Kondisi Kehadiran', P.attendance)}${sec('behavior', 'Perilaku dan Sikap', P.behavior)}${sec('strengths', 'Kelebihan dan Potensi', P.strengths)}
+                ${P.inc.advice && adv.length ? `<div style="break-inside:avoid;"><div style="font-weight:700;margin:.8em 0 .15em;">Catatan dan Saran</div><ul style="margin:.1em 0 0 1.3em;padding:0;list-style:disc;">${adv.map(a => `<li>${esc(a)}</li>`).join('')}</ul></div>` : ''}
+                ${P.inc.special && P.special ? `<div style="margin-top:.8em;break-inside:avoid;font-style:italic;">${plBr(P.special)}</div>` : ''}
                 <div style="margin-top:.8em;">${plBr(P.closing)}</div>
-                <div style="margin-top:.4em;${hand ? 'text-decoration:underline;' : 'font-weight:700;'}">${esc(sal.close)}</div>
-                <div style="margin-top:1.2em;margin-left:60%;break-inside:avoid;text-align:left;">Wali Kelas,<br><br><br><br><b>${esc(unesc(sc.teacherName))}</b>${sc.teacherNip ? `<br>NIP. ${esc(sc.teacherNip)}` : ''}</div>
+                <div style="margin-top:.4em;font-weight:700;">${esc(sal.close)}</div>
+                <div style="margin-top:1.2em;margin-left:60%;break-inside:avoid;text-align:left;">Wali Kelas,${plSigHtml(P, H0, false) === '<br><br><br>' ? '<br><br><br><br>' : plSigHtml(P, H0, false)}<b>${esc(unesc(sc.teacherName))}</b>${sc.teacherNip ? `<br>NIP. ${esc(sc.teacherNip)}` : ''}</div>
             </div>`;
         }
         function plRead() {
             if (!plState) return; const g = id => { const e = document.getElementById(id); return e ? e.value : null; }, ch = id => { const e = document.getElementById(id); return e ? e.checked : false; };
             ['opening', 'attendance', 'behavior', 'strengths', 'advice', 'special', 'closing'].forEach(k => { const v = g('pl_' + k); if (v != null) plState[k] = v; });
-            plState.style = g('plStyle') || plState.style; plState.salam = g('plSalam') || plState.salam;
+            plState.style = g('plStyle') || plState.style; plState.salam = g('plSalam') || plState.salam; plState.font = g('plFont') || plState.font; plState.slant = g('plSlant') || plState.slant; plState.sig = g('plSig') || plState.sig;
             ['attendance', 'behavior', 'strengths', 'advice', 'special'].forEach(k => { if (document.getElementById('plInc_' + k)) plState.inc[k] = ch('plInc_' + k); });
         }
         function plUpdate() { plRead(); const p = document.getElementById('plPreview'); if (p) p.innerHTML = parentLetterHtml(plState, '12px'); }
@@ -4196,11 +4251,23 @@ async function sendAlfaLateRecap() {
             plState.from = f <= t ? f : t; plState.to = f <= t ? t : f; Object.assign(plState, parentLetterDraft(st, plState.from, plState.to));
             ['opening', 'attendance', 'behavior', 'strengths', 'advice', 'special', 'closing'].forEach(k => { const e = document.getElementById('pl_' + k); if (e) e.value = plState[k]; }); plUpdate();
         }
+        function plLoadFont() {   // memuat huruf pilihan lalu menggambar ulang pratinjau; galat jaringan diabaikan
+            try { const F = HW_FONTS[(plState && plState.font) || 'caveat']; if (document.fonts && document.fonts.load) document.fonts.load('16px ' + F[0]).then(() => { if (document.getElementById('plPreview')) plUpdate(); }, () => {}).catch(() => {}); } catch (e) { /* abaikan */ }
+        }
+        function plReroll() { plState.seed = Math.floor(Math.random() * 1e9); plUpdate(); }
+        function plUploadSig(inp) {
+            const f = inp.files && inp.files[0]; if (!f) return; const rd = new FileReader();
+            rd.onload = e => { const im = new Image(); im.onload = () => {
+                const k = Math.min(1, 420 / im.width, 170 / im.height), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+                c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); plState.sigImg = c.toDataURL('image/png'); plState.sig = 'img'; document.getElementById('plSig').value = 'img';
+                try { localStorage.setItem('santara_sig', plState.sigImg); } catch (err) { showToast('Tersimpan Sementara', 'Tanda tangan dipakai untuk surat ini, tetapi tidak dapat disimpan di perangkat.'); } plUpdate(); }; im.onerror = () => showToast('Gagal', 'Berkas gambar tidak dapat dibaca.'); im.src = e.target.result; };
+            rd.readAsDataURL(f);
+        }
         function openParentLetter() {
             const sel = document.getElementById('searchIndivSelect'), st = mockState.students.find(x => x.id === parseInt(sel && sel.value));
             if (!st) { showToast('Pilih Siswa', 'Pilih siswa pada kolom pencarian terlebih dahulu.'); return; }
-            const def = reportDefaultRange(); plState = Object.assign({ sid: st.id, from: def.from, to: def.to, style: 'hand', salam: 'islam', inc: { attendance: true, behavior: true, strengths: true, advice: true, special: true } }, parentLetterDraft(st, def.from, def.to));
-            try { if (document.fonts && document.fonts.load) document.fonts.load('16px Kalam'); } catch (e) { /* abaikan */ }
+            const def = reportDefaultRange(); plState = Object.assign({ sid: st.id, from: def.from, to: def.to, style: 'hand', salam: 'islam', font: 'caveat', slant: 'sedikit', sig: 'auto', seed: Math.floor(Math.random() * 1e9), sigImg: (() => { try { return localStorage.getItem('santara_sig') || ''; } catch (e) { return ''; } })(), inc: { attendance: true, behavior: true, strengths: true, advice: true, special: true } }, parentLetterDraft(st, def.from, def.to));
+            plLoadFont();
             const modal = document.getElementById('modalContainer'), box = document.getElementById('modalContentBox');
             box.classList.remove('max-w-2xl'); box.classList.add('max-w-6xl');
             const ta = (k, label, rows, hint) => `<div><label class="block text-[10px] font-bold text-gray-500 uppercase mb-1">${label}</label><textarea id="pl_${k}" rows="${rows}" oninput="plUpdate()" class="w-full p-2.5 border border-santara-border rounded-xl text-xs leading-relaxed bg-gray-50 focus:bg-white focus:ring-2 focus:ring-santara-teal focus:outline-none">${esc(plState[k])}</textarea>${hint ? `<p class="text-[10px] text-gray-400 mt-0.5">${hint}</p>` : ''}</div>`;
@@ -4217,6 +4284,11 @@ async function sendAlfaLateRecap() {
                                 <p class="text-[10px] text-amber-700 font-semibold">Mengubah periode membuat ulang draf dari data (sunting Anda pada kolom di bawah akan diganti).</p>
                                 <div class="grid grid-cols-2 gap-2"><div><label class="block text-[10px] font-bold text-gray-500 uppercase mb-1">Gaya surat</label><select id="plStyle" onchange="plUpdate()" class="w-full p-2 border border-santara-border rounded-xl bg-gray-50 font-semibold"><option value="hand">Tulisan tangan (personal)</option><option value="resmi">Resmi (dengan kop)</option></select></div>
                                     <div><label class="block text-[10px] font-bold text-gray-500 uppercase mb-1">Salam</label><select id="plSalam" onchange="plUpdate()" class="w-full p-2 border border-santara-border rounded-xl bg-gray-50 font-semibold"><option value="islam">Assalamu'alaikum Wr. Wb.</option><option value="umum">Salam sejahtera</option><option value="pagi">Selamat pagi</option></select></div></div>
+                                <div class="grid grid-cols-2 gap-2"><div><label class="block text-[10px] font-bold text-gray-500 uppercase mb-1">Huruf tulisan tangan</label><select id="plFont" onchange="plUpdate();plLoadFont()" class="w-full p-2 border border-santara-border rounded-xl bg-gray-50 font-semibold">${Object.keys(HW_FONTS).map(k => `<option value="${k}">${HW_FONTS[k][3]}</option>`).join('')}</select></div>
+                                    <div><label class="block text-[10px] font-bold text-gray-500 uppercase mb-1">Kemiringan tulisan</label><select id="plSlant" onchange="plUpdate()" class="w-full p-2 border border-santara-border rounded-xl bg-gray-50 font-semibold"><option value="tegak">Tegak</option><option value="sedikit">Agak miring (bawaan)</option><option value="miring">Lebih miring</option></select></div></div>
+                                <div class="grid grid-cols-2 gap-2"><div><label class="block text-[10px] font-bold text-gray-500 uppercase mb-1">Tanda tangan</label><select id="plSig" onchange="plUpdate()" class="w-full p-2 border border-santara-border rounded-xl bg-gray-50 font-semibold"><option value="auto">Otomatis (sesuai gaya)</option><option value="scribble">Coretan</option><option value="img">Gambar tanda tangan saya</option><option value="none">Kosong (tanda tangan basah)</option></select></div>
+                                    <div class="flex items-end gap-2"><label class="flex-1 py-2 px-2 border border-dashed border-santara-border rounded-xl text-center text-[11px] font-bold text-santara-navy cursor-pointer bg-gray-50 hover:bg-white">Unggah tanda tangan<input type="file" accept="image/*" class="hidden" onchange="plUploadSig(this)"></label><button type="button" onclick="plReroll()" title="Buat variasi tulisan baru" class="py-2 px-3 border border-santara-border rounded-xl text-[11px] font-bold text-santara-navy bg-gray-50 hover:bg-white"><i class="fa-solid fa-shuffle"></i></button></div></div>
+                                <p class="text-[10px] text-gray-400">Tombol acak mengubah variasi tulisan (tiap huruf sedikit berbeda, seperti ditulis manusia). Tanda tangan yang diunggah tersimpan hanya di perangkat ini.</p>
                                 <div class="flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] font-semibold text-santara-navy">${chk('attendance', 'Kehadiran')}${chk('behavior', 'Perilaku')}${chk('strengths', 'Kelebihan')}${chk('advice', 'Saran')}${chk('special', 'Pesan khusus')}</div>
                             </div>
                             ${ta('opening', 'Pembuka', 4)}${ta('attendance', 'Kondisi Kehadiran', 5)}${ta('behavior', 'Perilaku dan Sikap', 4)}${ta('strengths', 'Kelebihan dan Potensi', 4, 'Tambahkan kelebihan khas ananda (bakat, prestasi, sikap) agar surat terasa personal.')}${ta('advice', 'Catatan dan Saran (satu baris = satu poin)', 6)}${ta('special', 'Pesan khusus untuk orang tua', 5, 'Tulis pesan pribadi Anda di sini; bagian ini juga bisa diganti sepenuhnya.')}${ta('closing', 'Penutup', 2)}
@@ -4230,12 +4302,12 @@ async function sendAlfaLateRecap() {
                         <button onclick="copyParentLetter()" class="py-3 bg-white border border-santara-border text-santara-navy font-bold rounded-xl text-xs"><i class="fa-regular fa-copy mr-1.5"></i>Salin Teks</button>
                     </div>
                 </div>`;
-            document.getElementById('plStyle').value = plState.style; document.getElementById('plSalam').value = plState.salam;
+            document.getElementById('plStyle').value = plState.style; document.getElementById('plSalam').value = plState.salam; document.getElementById('plFont').value = plState.font; document.getElementById('plSlant').value = plState.slant; document.getElementById('plSig').value = plState.sig;
             modal.classList.add('flex'); modal.classList.remove('hidden'); plUpdate();
         }
         function parentLetterText() {
-            plRead(); const P = plState, st = studentById(P.sid), sc = mockState.schoolConfig, sal = PL_SALAM[P.salam] || PL_SALAM.islam, parent = unesc(st.parent || '').trim();
-            const out = [`Kepada Yth. ${parent && parent !== '-' ? 'Bapak/Ibu ' + parent : 'Bapak/Ibu Orang Tua/Wali Murid'}`, `Orang Tua/Wali dari ananda ${plTitle(st.name)} (Kelas ${unesc(sc.className)})`, '', sal.open, '', 'Dengan hormat,', P.opening];
+            plRead(); const P = plState, st = studentById(P.sid), sc = mockState.schoolConfig, sal = PL_SALAM[P.salam] || PL_SALAM.islam;
+            const out = ['Kepada Yth. Bapak/Ibu Orang Tua/Wali Murid', `dari ananda ${plTitle(st.name)} (Kelas ${unesc(sc.className)})`, '', sal.open, '', 'Dengan hormat,', P.opening];
             const add = (k, t, body) => { if (P.inc[k] && body) out.push('', `*${t}*`, body); };
             add('attendance', 'Kondisi Kehadiran', P.attendance); add('behavior', 'Perilaku dan Sikap', P.behavior); add('strengths', 'Kelebihan dan Potensi', P.strengths);
             if (P.inc.advice) { const a = P.advice.split('\n').map(x => x.trim()).filter(Boolean); if (a.length) out.push('', '*Catatan dan Saran*', ...a.map(x => '• ' + x)); }
@@ -4254,9 +4326,9 @@ async function sendAlfaLateRecap() {
         }
         function plFitSize(P) {   // memilih ukuran huruf dan jarak baris terbesar yang membuat surat muat satu halaman A4
             const probe = document.createElement('div'); probe.style.cssText = 'position:absolute;left:-9999px;top:0;width:180mm;visibility:hidden;'; document.body.appendChild(probe);
-            const hand = P.style === 'hand', opts = hand ? [[12, 1.75], [11.5, 1.7], [11, 1.65], [10.5, 1.6], [10, 1.55], [10, 1.45], [9.5, 1.4], [9, 1.35]] : [[12, 1.55], [11.5, 1.5], [11, 1.45], [10.5, 1.4], [10, 1.35], [9.5, 1.3], [9, 1.3]];
-            let pick = opts[opts.length - 1]; for (const o of opts) { probe.innerHTML = parentLetterHtml(P, o[0] + 'pt', o[1]); if (probe.scrollHeight <= 258 * 3.7795) { pick = o; break; } }
-            probe.remove(); return { size: pick[0] + 'pt', lh: pick[1] };
+            const hand = P.style === 'hand', base = hand ? (HW_FONTS[P.font] || HW_FONTS.caveat)[2] : 1.55, sizes = [[12, 1], [11.5, .97], [11, .94], [10.5, .91], [10, .88], [10, .82], [9.5, .78], [9, .74], [8.5, .7], [8, .66]];
+            let pick = sizes[sizes.length - 1]; for (const o of sizes) { probe.innerHTML = parentLetterHtml(P, o[0] + 'pt', +(base * o[1]).toFixed(2)); if (probe.scrollHeight <= 258 * 3.7795) { pick = o; break; } }
+            probe.remove(); return { size: pick[0] + 'pt', lh: +(base * pick[1]).toFixed(2) };
         }
         function printParentLetter() {
             plRead(); let a = document.getElementById('letterPrintArea');
@@ -4264,7 +4336,7 @@ async function sendAlfaLateRecap() {
             const go = () => { const f = plFitSize(plState); a.innerHTML = parentLetterHtml(plState, f.size, f.lh); document.body.classList.add('printing-letter'); setTimeout(() => window.print(), 200); };
             const done = () => { document.body.classList.remove('printing-letter'); window.removeEventListener('afterprint', done); };
             window.addEventListener('afterprint', done);
-            try { if (document.fonts && document.fonts.load) document.fonts.load('12pt Kalam').then(go, go); else go(); } catch (e) { go(); }
+            try { const fam = (HW_FONTS[plState.font] || HW_FONTS.caveat)[0]; if (plState.style === 'hand' && document.fonts && document.fonts.load) document.fonts.load('12pt ' + fam).then(go, go); else go(); } catch (e) { go(); }
         }
 
         function renderCariCetakIndivView(container) {
