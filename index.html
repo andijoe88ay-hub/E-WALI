@@ -508,7 +508,7 @@
             const derived = buildDerivedAlfa(res[1].data.filter(r => r.is_active).map(r => ({ id: r.id, created: jktDate(r.created_at) })), attSet,
                 res[6].data.map(p => ({ sid: p.student_id, date: p.perm_date, status: p.status })));
             res[2].data = res[2].data.concat(derived.map(d => ({ student_id: d.sid, att_date: d.date, status: 'ALFA', scan_time: '-', created_at: d.createdAt, updated_at: d.createdAt, derived: true })));
-            mockState.attendanceRows = res[2].data.map(a => ({ sid: a.student_id, date: a.att_date, status: a.status, time: a.scan_time, createdAt: a.created_at, updatedAt: a.updated_at, derived: !!a.derived }));
+            mockState.attendanceRows = res[2].data.map(a => ({ sid: a.student_id, date: a.att_date, status: a.status, time: a.scan_time, createdAt: a.created_at, updatedAt: a.updated_at, derived: !!a.derived, source: a.source }));
             mockState.holidays = res[7].data.map(h => ({ id: h.id, date: h.h_date, name: h.name, type: h.type }));
             const today = todayISO();
             const sum = {}, todayRow = {};
@@ -2404,7 +2404,7 @@
             const info = !auto ? 'Alfa otomatis belum aktif' : passed ? `Batas jam ${cut} WIB terlewati: yang belum absen tercatat Alfa` : `Batas jam ${cut} WIB • ${left >= 60 ? Math.floor(left / 60) + ' jam ' : ''}${left % 60} menit lagi`;
             const col = { HADIR: '#22c55e', TERLAMBAT: '#eab308', SAKIT: '#3b82f6', IZIN: '#a855f7', ALFA: '#ef4444', BELUM: '#cbd5e1' }, lbl = { HADIR: 'Hadir', TERLAMBAT: 'Terlambat', SAKIT: 'Sakit', IZIN: 'Izin', ALFA: 'Alfa', BELUM: 'Belum scan' };
             const n = act.filter(s => s.status !== 'SKORSING').length || 1, open = cnt.BELUM + cnt.ALFA, present = cnt.HADIR + cnt.TERLAMBAT;
-            box.innerHTML = panelCard(panelHead('fa-calendar-day', 'bg-blue-50 text-blue-600', 'Status Absensi Hari Ini', `${tglPanjang()} • ${info}`, open ? `<button onclick="openNotYetList()" class="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-santara-navy text-white">Belum absen / Alfa (${open})</button>` : '') +
+            box.innerHTML = panelCard(panelHead('fa-calendar-day', 'bg-blue-50 text-blue-600', 'Status Absensi Hari Ini', `${tglPanjang()} • ${info}`, `<span class="flex gap-1.5 flex-wrap justify-end">${open ? `<button onclick="openNotYetList()" class="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-santara-navy text-white">Belum absen / Alfa (${open})</button>` : ''}<button onclick="openAttendanceFix()" class="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-white border border-santara-border text-santara-navy"><i class="fa-solid fa-pen mr-1"></i>Koreksi Absensi</button></span>`) +
                 `<div class="h-3 rounded-full overflow-hidden flex bg-gray-100">${Object.keys(cnt).filter(k => cnt[k]).map(k => `<div style="width:${cnt[k] * 100 / n}%;background:${col[k]}" title="${lbl[k]} ${cnt[k]}"></div>`).join('')}</div>` +
                 `<p class="text-[11px] text-gray-500 font-semibold">${present} dari ${n} siswa sudah absen (${round1(present * 100 / n)}%) • rincian per status pada kartu di bawah</p>`);
         }
@@ -2433,29 +2433,80 @@
                 rows.map(r => `<div class="flex items-center justify-between py-2.5 gap-3"><span class="font-bold text-santara-navy">${dayName(r.date)}, ${fmtDate(r.date)}<span class="block text-[10px] text-gray-400 font-medium">${r.derived ? 'Alfa otomatis' : 'Dicatat/ditandai'}</span></span>
                     <button onclick="openAttendanceFix(${sid}, '${r.date}')" class="px-3 py-1.5 bg-white border border-santara-border rounded-lg text-[11px] font-bold text-santara-navy">Koreksi</button></div>`).join(''));
         }
+        // ----- Koreksi absensi untuk siswa dan tanggal mana pun (termasuk mengubah Hadir menjadi Alfa) -----
+        let attHistLimit = 30, attHistSid = null;
+        const ATT_META = { HADIR: ['Hadir', 'bg-green-100 text-green-800'], TERLAMBAT: ['Terlambat', 'bg-yellow-100 text-yellow-800'], SAKIT: ['Sakit', 'bg-blue-100 text-blue-800'], IZIN: ['Izin', 'bg-purple-100 text-purple-800'], ALFA: ['Alfa', 'bg-red-100 text-red-800'] };
+        function attendanceRowOn(sid, date) { return (mockState.attendanceRows || []).find(a => a.sid === sid && a.date === date) || null; }
+        function attSourceLabel(r) {
+            if (!r) return ''; if (r.derived) return 'Otomatis (dihitung sistem)'; const so = String(r.source || '');
+            if (so.startsWith('koreksi-wali')) return 'Koreksi wali: ' + so.replace(/^koreksi-wali:\s*/, ''); if (so === 'izin') return 'Izin disetujui'; if (/^scan|qr/i.test(so)) return 'Scan QR'; if (so) return so;
+            return r.time && r.time !== '-' ? 'Scan QR' : 'Dicatat wali';
+        }
+        function attChip(r, susp) { if (susp) return '<span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-slate-200 text-slate-700">Skorsing</span>'; if (!r) return '<span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-gray-100 text-gray-600">Belum ada catatan</span>'; const m = ATT_META[r.status] || [r.status, 'bg-gray-100 text-gray-700']; return `<span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold ${m[1]}">${m[0]}${r.derived ? ' (otomatis)' : ''}</span>`; }
+        function attHistoryCardHtml(st) {
+            if (mockState.currentRole !== 'walikelas') return '';
+            attHistSid = st.id; const t = todayISO(), yb = yearBounds(), days = [];
+            for (let d = t < yb.to ? t : yb.to; d >= yb.from && days.length < attHistLimit; d = dateAddDays(d, -1)) if (isSchoolDay(d)) days.push(d);
+            const c = attendanceCountsInRange(yb.from, t)[st.id] || { hadir: 0, terlambat: 0, sakit: 0, izin: 0, alfa: 0 };
+            const rows = days.map(d => { const r = attendanceRowOn(st.id, d), susp = isSuspended(st.id, d), tm = r && r.time && r.time !== '-' ? ` • ${esc(String(r.time))}` : '';
+                return `<div class="flex items-center justify-between py-2.5 gap-3"><span class="min-w-0"><span class="block font-bold text-xs text-santara-navy">${dayName(d)}, ${fmtDate(d)}</span><span class="block text-[10px] text-gray-400 font-medium truncate">${r ? esc(attSourceLabel(r)) + tm : (susp ? 'Masa skorsing' : 'Belum ada catatan')}</span></span>
+                    <span class="flex items-center gap-2 shrink-0">${attChip(r, susp && !r)}<button onclick="openAttendanceFix(${st.id}, '${d}')" class="px-3 py-1.5 bg-white border border-santara-border hover:bg-gray-50 rounded-lg text-[11px] font-bold text-santara-navy">Koreksi</button></span></div>`; }).join('');
+            return `<div id="attHistoryCard" class="bg-white rounded-3xl p-6 md:p-8 border border-santara-border shadow-sm space-y-3">
+                <div class="flex items-center justify-between border-b pb-3.5 gap-3 flex-wrap"><div class="flex items-center space-x-3"><div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center"><i class="fa-solid fa-calendar-check"></i></div><div><h3 class="font-extrabold text-santara-navy text-sm uppercase tracking-wider">Riwayat Kehadiran & Koreksi</h3><p class="text-[11px] text-gray-500">Tahun ajaran ini: ${c.hadir} hadir • ${c.terlambat} terlambat • ${c.sakit} sakit • ${c.izin} izin • ${c.alfa} alfa</p></div></div>
+                    <button onclick="openAttendanceFix(${st.id}, '${t}')" class="px-3 py-2 bg-santara-navy text-white rounded-xl text-[11px] font-bold"><i class="fa-solid fa-pen mr-1.5"></i>Koreksi tanggal lain</button></div>
+                <p class="text-[11px] text-gray-500">Salah klik status? Ketuk <b>Koreksi</b> pada tanggalnya, pilih status yang benar, dan isi alasan. Perubahan langsung memperbarui laporan, poin, dan alert.</p>
+                <div class="divide-y divide-gray-100">${rows || '<p class="text-xs text-gray-400 py-3">Belum ada hari sekolah pada periode ini.</p>'}</div>
+                ${days.length >= attHistLimit ? `<button onclick="attHistLimit += 60; renderStudentProfileView(${st.id})" class="w-full py-2.5 bg-gray-50 border border-santara-border rounded-xl text-[11px] font-bold text-santara-navy">Tampilkan lebih banyak</button>` : ''}
+            </div>`;
+        }
+        function fixInfo() {
+            const sid = parseInt((document.getElementById('fixSid') || {}).value), date = (document.getElementById('fixDate') || {}).value, st = studentById(sid), t = todayISO();
+            const status = (document.getElementById('fixStatus') || {}).value, out = { sid, date, st, status, ok: false, cur: null, msg: '' };
+            if (!st || !date) { out.msg = 'Pilih siswa dan tanggal.'; return out; }
+            if (date > t) { out.msg = 'Tanggal ini belum terjadi.'; out.bad = true; return out; }
+            if (!isSchoolDay(date)) { out.msg = 'Bukan hari sekolah (akhir pekan atau hari libur), sehingga tidak dapat dikoreksi.'; out.bad = true; return out; }
+            out.cur = attendanceRowOn(sid, date); out.ok = true; if (isSuspended(sid, date)) out.msg = 'Siswa sedang diskors pada tanggal ini; catatan tidak ikut dihitung dalam statistik.';
+            return out;
+        }
+        function fixUpdateCurrent() {
+            const el = document.getElementById('fixCurrent'); if (!el) return; const f = fixInfo();
+            if (!f.st || !f.date || f.bad) { el.className = 'p-3 rounded-xl text-[11px] font-semibold ' + (f.bad ? 'bg-red-50 border border-red-200 text-red-800' : 'bg-gray-50 border border-gray-200 text-gray-600'); el.textContent = f.msg; return; }
+            const same = f.status && ((f.cur && f.cur.status === f.status && !f.cur.derived) || (f.cur && f.cur.derived && f.cur.status === f.status));
+            el.className = 'p-3 rounded-xl text-[11px] font-semibold bg-blue-50 border border-blue-200 text-blue-900';
+            el.innerHTML = `Status saat ini: ${attChip(f.cur, false)}${f.cur ? ' <span class="text-gray-500">• ' + esc(attSourceLabel(f.cur)) + '</span>' : ''}${f.msg ? '<br><span class="text-amber-700">' + esc(f.msg) + '</span>' : ''}${same ? '<br><span class="text-amber-700">Status yang dipilih sama dengan status saat ini.</span>' : ''}${f.status === 'ALFA' ? '<br><span class="text-red-700">Alfa menambah poin sesuai bobot Alfa, dihitung pada batas Alfa 20%, dan dapat memicu alert.</span>' : ''}`;
+        }
         function openAttendanceFix(sid, date) {
-            const st = studentById(sid); if (!st) return;
-            const modal = document.getElementById('modalContainer'); const box = document.getElementById('modalContentBox');
+            const t = todayISO(), fixed = sid ? studentById(sid) : null, d0 = date && date <= t ? date : t;
+            const modal = document.getElementById('modalContainer'), box = document.getElementById('modalContentBox'), studs = activeStudents().slice().sort((a, b) => unesc(a.name).localeCompare(unesc(b.name)));
+            const chips = ['Salah klik', 'Hadir tetapi lupa scan', 'Tidak hadir tanpa keterangan', 'Sesuai surat izin/sakit', 'Scan setelah batas jam'].map(x => `<button type="button" onclick="document.getElementById('fixReason').value='${x}'" class="px-2.5 py-1 bg-gray-100 hover:bg-gray-200 rounded-full text-[10px] font-semibold text-gray-700">${x}</button>`).join('');
             box.innerHTML = `
                 <div class="bg-santara-navy text-white p-4 flex items-center justify-between"><h3 class="font-bold text-sm">Koreksi Absensi</h3>
                     <button onclick="closeModal()" class="text-white hover:text-gray-300"><i class="fa-solid fa-xmark text-lg"></i></button></div>
                 <div class="p-6 space-y-4 text-xs flex-1 min-h-0 overflow-y-auto">
-                    <p class="font-bold text-santara-navy">${st.name} • ${fmtDate(date)}</p>
+                    ${fixed ? `<input type="hidden" id="fixSid" value="${fixed.id}"><p class="font-bold text-santara-navy text-sm">${fixed.name}</p>`
+                        : `<div><label class="block font-bold mb-1">SISWA</label><select id="fixSid" onchange="fixUpdateCurrent()" class="w-full p-3 border rounded-xl"><option value="">— pilih siswa —</option>${studs.map(x => `<option value="${x.id}">${x.name}</option>`).join('')}</select></div>`}
+                    <div><label class="block font-bold mb-1">TANGGAL</label><input type="date" id="fixDate" value="${d0}" max="${t}" onchange="fixUpdateCurrent()" class="w-full p-3 border rounded-xl"></div>
+                    <div id="fixCurrent"></div>
                     <div><label class="block font-bold mb-1">STATUS YANG BENAR</label>
-                        <select id="fixStatus" class="w-full p-3 border rounded-xl"><option value="HADIR">Hadir</option><option value="TERLAMBAT">Terlambat</option><option value="SAKIT">Sakit</option><option value="IZIN">Izin</option><option value="ALFA">Alfa (tetapkan)</option></select></div>
-                    <div><label class="block font-bold mb-1">ALASAN KOREKSI</label><input type="text" id="fixReason" maxlength="60" placeholder="mis. Hadir tetapi lupa scan" class="w-full p-3 border rounded-xl"></div>
-                    <button onclick="saveAttendanceFix(${sid}, '${date}')" class="w-full py-3 bg-santara-teal text-white font-bold rounded-xl shadow-md">Simpan Koreksi</button>
+                        <select id="fixStatus" onchange="fixUpdateCurrent()" class="w-full p-3 border rounded-xl"><option value="">— pilih status yang benar —</option><option value="HADIR">Hadir</option><option value="TERLAMBAT">Terlambat</option><option value="SAKIT">Sakit</option><option value="IZIN">Izin</option><option value="ALFA">Alfa (tetapkan)</option></select></div>
+                    <div><label class="block font-bold mb-1">ALASAN KOREKSI</label><input type="text" id="fixReason" maxlength="60" placeholder="mis. Salah klik, seharusnya Alfa" class="w-full p-3 border rounded-xl"><div class="flex flex-wrap gap-1.5 mt-2">${chips}</div></div>
+                    <button onclick="saveAttendanceFix()" class="w-full py-3 bg-santara-teal text-white font-bold rounded-xl shadow-md">Simpan Koreksi</button>
                 </div>`;
-            modal.classList.add('flex'); modal.classList.remove('hidden');
+            modal.classList.add('flex'); modal.classList.remove('hidden'); fixUpdateCurrent();
         }
-        function saveAttendanceFix(sid, date) {
-            if (needSb()) return;
-            const status = (document.getElementById('fixStatus') || {}).value, reason = ((document.getElementById('fixReason') || {}).value || '').trim();
+        function saveAttendanceFix() {
+            if (needSb()) return; const f = fixInfo(), reason = ((document.getElementById('fixReason') || {}).value || '').trim();
+            if (!f.st) { showToast('Peringatan', 'Pilih siswa terlebih dahulu.'); return; }
+            if (!f.ok) { showToast('Tidak Dapat Disimpan', f.msg || 'Tanggal tidak valid.'); return; }
+            if (!f.status) { showToast('Peringatan', 'Pilih status yang benar.'); return; }
+            if (f.cur && f.cur.status === f.status) { showToast('Tidak Ada Perubahan', 'Status yang dipilih sama dengan status saat ini.'); return; }
             if (!reason) { showToast('Peringatan', 'Alasan koreksi wajib diisi.'); return; }
+            const from = f.cur ? (ATT_META[f.cur.status] || [f.cur.status])[0] : 'Belum ada catatan', to = (ATT_META[f.status] || [f.status])[0];
+            if (!confirm(`Ubah absensi ${unesc(f.st.name)} pada ${fmtDate(f.date)} dari "${from}" menjadi "${to}"?\\nAlasan: ${reason}`)) return;
             run(async () => {
-                const { error } = await sb.from('attendance').upsert([{ student_id: sid, att_date: date, status, scan_time: '-', source: ('koreksi-wali: ' + reason).slice(0, 90) }], { onConflict: 'student_id,att_date' });
+                const { error } = await sb.from('attendance').upsert([{ student_id: f.sid, att_date: f.date, status: f.status, scan_time: '-', source: ('koreksi-wali: ' + reason).slice(0, 90) }], { onConflict: 'student_id,att_date' });
                 if (error) throw error; closeModal();
-            }, ['Tersimpan', 'Absensi dikoreksi.'], null).then(ok => { if (ok) renderView(currentActiveRoute); });
+            }, ['Tersimpan', `Absensi ${unesc(f.st.name)} dikoreksi menjadi ${to}.`], null).then(ok => { if (ok) { if (attHistSid === f.sid && document.getElementById('attHistoryCard')) renderStudentProfileView(f.sid); else renderView(currentActiveRoute); } });
         }
 
         // ---------- Kalender hari libur (sekolah 5 hari kerja) ----------
@@ -3556,6 +3607,7 @@ async function sendAlfaLateRecap() {
                         </div>
                     </div>
 
+                    ${attHistoryCardHtml(s)}
                     <div class="bg-white rounded-3xl p-6 md:p-8 border border-santara-border shadow-sm space-y-4">
                         <div class="flex items-center space-x-3 border-b pb-3.5">
                             <div class="w-9 h-9 rounded-xl bg-teal-50 text-santara-teal flex items-center justify-center font-black text-sm">1</div>
